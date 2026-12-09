@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <!-- Cross-origin isolation on hosts that cannot send COOP/COEP headers (GitHub Pages), so that
+         WebAssembly can use several threads: see README, "Publishing on GitHub Pages". -->
+    <script src="../coi-serviceworker.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Depth in the Browser</title>
@@ -21,6 +24,7 @@
           <option value="wasm">WASM (CPU)</option>
         </select>
         <button id="load">Load model</button>
+        <button id="cancel" type="button" class="secondary" hidden>Cancel</button>
       </section>
       <div id="progress" hidden>
         <div class="track"><div id="progress-bar"></div></div>

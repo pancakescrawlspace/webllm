@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <!-- Cross-origin isolation on hosts that cannot send COOP/COEP headers (GitHub Pages), so that
+         WebAssembly can use several threads: see README, "Publishing on GitHub Pages". -->
+    <script src="../coi-serviceworker.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>WebGPU LLM Chat</title>
@@ -17,6 +20,7 @@
       <section class="controls">
         <select id="model" disabled aria-label="Model"></select>
         <button id="load" disabled>Load model</button>
+        <button id="cancel" type="button" class="secondary" hidden>Cancel</button>
       </section>
       <p id="model-note" class="note"></p>
       <div id="progress" hidden>

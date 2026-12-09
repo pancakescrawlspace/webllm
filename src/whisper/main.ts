@@ -42,7 +42,6 @@ let recording = false;
 
 // ---- worker plumbing -------------------------------------------------------------------------
 
-const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 let nextId = 1;
 const jobs = new Map<
   number,
@@ -50,7 +49,7 @@ const jobs = new Map<
 >();
 let onLoadMessage: ((msg: FromWorker) => void) | null = null;
 
-worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+const handleMessage = ({ data }: MessageEvent<FromWorker>) => {
   if (data.type === "partial") jobs.get(data.id)?.onPartial?.(data.text);
   else if (data.type === "result") {
     jobs.get(data.id)?.resolve(data);
@@ -60,6 +59,16 @@ worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
     jobs.delete(data.id);
   } else onLoadMessage?.(data);
 };
+
+// A worker that Cancel can stop (which aborts its downloads) and replace with a fresh one.
+function makeWorker(): Worker {
+  const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  w.onmessage = handleMessage;
+  return w;
+}
+let worker = makeWorker();
+let cancelLoad: (() => void) | null = null;
+const cancelBtn = $<HTMLButtonElement>("#cancel");
 
 const send = (msg: ToWorker, transfer: Transferable[] = []) => worker.postMessage(msg, transfer);
 
@@ -114,9 +123,11 @@ async function loadModel() {
   progress.hidden = false;
   progressBar.style.width = "0%";
   progressText.textContent = `Loading ${m.label} on ${device === "webgpu" ? "WebGPU" : "WASM"}…`;
+  cancelBtn.hidden = false;
 
   try {
     const ms = await new Promise<number>((resolve, reject) => {
+      cancelLoad = () => reject(new Error("cancelled"));
       onLoadMessage = (msg) => {
         if (msg.type === "progress" && msg.total) {
           const pct = (msg.loaded / msg.total) * 100;
@@ -132,8 +143,12 @@ async function loadModel() {
     progressBar.style.width = "100%";
     progressText.textContent = `Ready: ${m.label} on ${device === "webgpu" ? "WebGPU" : "WASM"}, loaded in ${(ms / 1000).toFixed(1)} s`;
   } catch (err) {
-    progressText.textContent = `Failed to load: ${(err as Error).message}`;
+    progressText.textContent = (err as Error).message === "cancelled"
+      ? "Cancelled. What was fully downloaded stays in the browser's cache, so a later load continues from there."
+      : `Failed to load: ${(err as Error).message}`;
   } finally {
+    cancelLoad = null;
+    cancelBtn.hidden = true;
     onLoadMessage = null;
     busy = false;
     updateSelection();
@@ -353,6 +368,13 @@ for (const s of SAMPLES) {
 modelSelect.addEventListener("change", updateSelection);
 deviceSelect.addEventListener("change", populateModels);
 loadBtn.addEventListener("click", loadModel);
+cancelBtn.addEventListener("click", () => {
+  worker.terminate();
+  worker = makeWorker();
+  for (const job of jobs.values()) job.reject(new Error("cancelled"));
+  jobs.clear();
+  cancelLoad?.();
+});
 recordBtn.addEventListener("click", toggleRecording);
 fileBtn.addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", () => {

@@ -27,6 +27,9 @@ const resetBtn = $<HTMLButtonElement>("#reset");
 const stats = $("#stats");
 
 let engine: WebWorkerMLCEngine | null = null;
+let engineWorker: Worker | null = null;          // the worker the engine runs in (stopped by Cancel)
+let cancelLoad: (() => void) | null = null;
+const cancelBtn = $<HTMLButtonElement>("#cancel");
 let models: ModelChoice[] = [];
 let loaded: ModelChoice | null = null;
 let history: ChatCompletionMessageParam[] = [];
@@ -93,13 +96,16 @@ async function loadModel() {
     progressText.textContent = text;
   };
   const t0 = performance.now();
+  const cancelled = new Promise<never>((_, reject) => { cancelLoad = () => reject(new Error("cancelled")); });
+  cancelBtn.hidden = false;
   try {
     if (!engine) {
       const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-      engine = await CreateWebWorkerMLCEngine(worker, choice.id, { initProgressCallback: onProgress });
+      engineWorker = worker;
+      engine = await Promise.race([CreateWebWorkerMLCEngine(worker, choice.id, { initProgressCallback: onProgress }), cancelled]);
     } else {
       engine.setInitProgressCallback(onProgress);
-      await engine.reload(choice.id);
+      await Promise.race([engine.reload(choice.id), cancelled]);
     }
     loaded = choice;
     input.placeholder = `Message ${choice.label}… (Enter to send, Shift+Enter for a new line)`;
@@ -111,10 +117,16 @@ async function loadModel() {
     updateNote();
     input.focus();
   } catch (err) {
-    console.error("Model load failed:", err);
-    progressText.textContent = `Failed to load: ${errorText(err)}. ${BROWSER_HINT}`;
     loaded = null;
+    if (err instanceof Error && err.message === "cancelled") {
+      progressText.textContent = "Cancelled. What was fully downloaded stays in the browser's cache, so a later load continues from there.";
+    } else {
+      console.error("Model load failed:", err);
+      progressText.textContent = `Failed to load: ${errorText(err)}. ${BROWSER_HINT}`;
+    }
   } finally {
+    cancelLoad = null;
+    cancelBtn.hidden = true;
     setBusy(false);
   }
 }
@@ -208,6 +220,13 @@ function setGenerating(on: boolean) {
 
 modelSelect.addEventListener("change", updateNote);
 loadBtn.addEventListener("click", loadModel);
+// Cancel a load: stopping the worker aborts its downloads; the next load starts a fresh engine.
+cancelBtn.addEventListener("click", () => {
+  engineWorker?.terminate();
+  engineWorker = null;
+  engine = null;
+  cancelLoad?.();
+});
 stopBtn.addEventListener("click", () => engine?.interruptGenerate());
 resetBtn.addEventListener("click", resetChat);
 form.addEventListener("submit", (e) => {

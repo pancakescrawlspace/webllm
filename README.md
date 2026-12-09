@@ -147,9 +147,19 @@ under the repository's Settings → Pages → Source: GitHub Actions. The site t
 `https://<account>.github.io/<repository>/`; `base: "./"` in `vite.config.ts` makes it work
 under any such path.
 
-GitHub Pages cannot send the cross-origin isolation headers (COOP/COEP) that multithreaded
-WebAssembly needs, so ONNX Runtime's CPU fallback runs on one thread there. The WebGPU paths are
-not affected.
+**Cross-origin isolation.** WebAssembly can use several CPU threads only on a page that is
+*cross-origin isolated*, which takes two response headers (`Cross-Origin-Opener-Policy:
+same-origin`, `Cross-Origin-Embedder-Policy: require-corp`). GitHub Pages cannot send headers, so
+every page loads `public/coi-serviceworker.js` ([coi-serviceworker](https://github.com/gzuidhof/coi-serviceworker)
+0.1.7, MIT): it registers itself as a service worker that adds the two headers to the site's
+responses, and reloads the page once on the first visit. It matters for ONNX Runtime's CPU
+fallback (WASM), not for WebGPU. Measured on an M3 Max in Chrome, depth estimation on WASM at
+336 px: about 975 ms a frame on one thread, about 350 ms isolated (2.8 times faster). The models
+still load from Hugging Face, which allows it.
+
+**Cancel.** Each page has a Cancel button while a model loads: it stops the page's worker, which
+aborts the downloads, and starts a fresh one. What was fully downloaded stays in the browser's
+cache (WebLLM caches its models in parts), so a later load continues from there.
 
 ## Notes: when does ML in the browser make sense?
 

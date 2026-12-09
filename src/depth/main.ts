@@ -71,11 +71,10 @@ const frameTimes: number[] = [];
 
 // ---- worker ----------------------------------------------------------------------------------------
 
-const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
 let onLoadMessage: ((msg: FromWorker) => void) | null = null;
 const send = (msg: ToWorker, transfer: Transferable[] = []) => worker.postMessage(msg, transfer);
 
-worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+const handleMessage = ({ data }: MessageEvent<FromWorker>) => {
   if (data.type === "depth") return showDepth(data);
   if (data.type === "error" && data.id !== undefined) {
     inFlight = false;
@@ -84,6 +83,16 @@ worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
   }
   onLoadMessage?.(data);
 };
+
+// A worker that Cancel can stop (which aborts its downloads) and replace with a fresh one.
+function makeWorker(): Worker {
+  const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  w.onmessage = handleMessage;
+  return w;
+}
+let worker = makeWorker();
+let cancelLoad: (() => void) | null = null;
+const cancelBtn = $<HTMLButtonElement>("#cancel");
 
 const selectedModel = () => MODELS.find((m) => m.id === modelSelect.value)!;
 const selectedDevice = () => deviceSelect.value as Device;
@@ -108,10 +117,12 @@ async function loadModel() {
   progress.hidden = false;
   progressBar.style.width = "0%";
   progressText.textContent = `Loading ${m.label} on ${device === "webgpu" ? "WebGPU" : "WASM"}…`;
+  cancelBtn.hidden = false;
   // Wait for any frame still being processed by the previous model.
   while (inFlight) await new Promise((r) => setTimeout(r, 20));
   try {
     const ms = await new Promise<number>((resolve, reject) => {
+      cancelLoad = () => reject(new Error("cancelled"));
       onLoadMessage = (msg) => {
         if (msg.type === "progress" && msg.total) {
           progressBar.style.width = `${((msg.loaded / msg.total) * 100).toFixed(1)}%`;
@@ -130,8 +141,12 @@ async function loadModel() {
     if (source === "image") processFrame();
     else if (!source) loadSample(SAMPLES[0]);
   } catch (err) {
-    progressText.textContent = `Failed to load: ${(err as Error).message}`;
+    progressText.textContent = (err as Error).message === "cancelled"
+      ? "Cancelled. What was fully downloaded stays in the browser's cache, so a later load continues from there."
+      : `Failed to load: ${(err as Error).message}`;
   } finally {
+    cancelLoad = null;
+    cancelBtn.hidden = true;
     onLoadMessage = null;
     loading = false;
     refreshControls();
@@ -277,6 +292,12 @@ for (const s of SAMPLES) {
 deviceSelect.addEventListener("change", populateModels);
 modelSelect.addEventListener("change", refreshControls);
 loadBtn.addEventListener("click", loadModel);
+cancelBtn.addEventListener("click", () => {
+  worker.terminate();
+  worker = makeWorker();
+  inFlight = false;
+  cancelLoad?.();
+});
 cameraBtn.addEventListener("click", () => (source === "camera" ? stopCamera() : startCamera()));
 fileBtn.addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", () => {
