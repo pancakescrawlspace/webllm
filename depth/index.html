@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Depth in the Browser</title>
+  </head>
+  <body>
+    <main class="wide">
+      <header>
+        <a class="back" href="../">← All demos</a>
+        <h1>Real-time depth estimation</h1>
+        <p class="sub">Depth Anything V2 turns each camera frame into a depth map, running locally via WebGPU and Transformers.js.</p>
+        <p id="gpu-info" data-state="pending">Checking WebGPU…</p>
+      </header>
+
+      <section class="controls">
+        <select id="model" aria-label="Model"></select>
+        <select id="device" aria-label="Backend" class="narrow">
+          <option value="webgpu">WebGPU</option>
+          <option value="wasm">WASM (CPU)</option>
+        </select>
+        <button id="load">Load model</button>
+      </section>
+      <div id="progress" hidden>
+        <div class="track"><div id="progress-bar"></div></div>
+        <p id="progress-text" class="note"></p>
+      </div>
+
+      <section class="controls wrap">
+        <button id="camera" disabled>● Start camera</button>
+        <button id="file-btn" class="secondary" disabled>Upload image…</button>
+        <input id="file" type="file" accept="image/*" hidden />
+        <span class="note">or try:</span>
+        <span id="samples" class="controls"></span>
+      </section>
+
+      <section class="controls wrap">
+        <div class="segmented" role="group" aria-label="View">
+          <button type="button" data-view="split" aria-pressed="true">Depth map</button>
+          <button type="button" data-view="3d" aria-pressed="false">3D relief</button>
+        </div>
+        <label class="field">Model input
+          <select id="resolution">
+            <option value="196">196 px (fastest)</option>
+            <option value="252">252 px</option>
+            <option value="336" selected>336 px</option>
+            <option value="434">434 px</option>
+            <option value="518">518 px (native)</option>
+          </select>
+        </label>
+        <label class="field"><input id="smooth" type="checkbox" checked /> Smooth video</label>
+        <label class="field relief-only">Depth <input id="strength" type="range" min="0" max="0.8" step="0.01" value="0.35" /></label>
+        <label class="field relief-only"><input id="sway" type="checkbox" checked /> Sway</label>
+      </section>
+
+      <div id="stage" data-view="split">
+        <canvas id="frame" aria-label="Input frame"></canvas>
+        <canvas id="depth" aria-label="Depth map (warm = near, cool = far)"></canvas>
+        <canvas id="relief" aria-label="3D relief; drag to orbit, scroll to zoom"></canvas>
+      </div>
+      <p id="stats" class="note"></p>
+      <p class="note">Depth map colors: red/yellow is near, blue is far. In 3D, drag to orbit and scroll to zoom.</p>
+    </main>
+    <script type="module" src="/src/depth/main.ts"></script>
+  </body>
+</html>

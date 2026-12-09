@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Whisper in the Browser</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="back" href="../">← All demos</a>
+        <h1>Speech to text in your browser</h1>
+        <p class="sub">OpenAI's Whisper running locally via WebGPU and Transformers.js. Audio never leaves this tab.</p>
+        <p id="gpu-info" data-state="pending">Checking WebGPU…</p>
+      </header>
+
+      <section class="controls">
+        <select id="model" aria-label="Model"></select>
+        <select id="device" aria-label="Backend" class="narrow">
+          <option value="webgpu">WebGPU</option>
+          <option value="wasm">WASM (CPU)</option>
+        </select>
+        <button id="load" disabled>Load model</button>
+      </section>
+      <p id="model-note" class="note"></p>
+      <div id="progress" hidden>
+        <div class="track"><div id="progress-bar"></div></div>
+        <p id="progress-text" class="note"></p>
+      </div>
+
+      <section class="controls wrap">
+        <label class="field">Language <select id="language"></select></label>
+        <label class="field">Task
+          <select id="task">
+            <option value="transcribe">Transcribe</option>
+            <option value="translate">Translate to English</option>
+          </select>
+        </label>
+      </section>
+
+      <section class="controls wrap">
+        <div class="record-wrap">
+          <button id="record" disabled>● Record</button>
+          <div class="meter"><div id="level"></div></div>
+        </div>
+        <button id="file-btn" class="secondary" disabled>Upload audio…</button>
+        <input id="file" type="file" accept="audio/*,video/*" hidden />
+        <span class="note">or try:</span>
+        <span id="samples" class="controls"></span>
+      </section>
+
+      <audio id="player" controls hidden></audio>
+
+      <div id="transcript" aria-live="polite" data-empty="Load a model, then record, upload or drop an audio file here."></div>
+
+      <div class="footer-row">
+        <p id="stats" class="note"></p>
+        <button id="copy" class="secondary" disabled>Copy</button>
+      </div>
+    </main>
+    <script type="module" src="/src/whisper/main.ts"></script>
+  </body>
+</html>

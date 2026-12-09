@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WebGPU LLM Chat</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="back" href="../">← All demos</a>
+        <h1>LLM chat in your browser</h1>
+        <p class="sub">A language model running locally on your GPU via WebGPU and WebLLM. No server, no API key.</p>
+        <p id="gpu-info" data-state="pending">Checking WebGPU…</p>
+      </header>
+
+      <section class="controls">
+        <select id="model" disabled aria-label="Model"></select>
+        <button id="load" disabled>Load model</button>
+      </section>
+      <p id="model-note" class="note"></p>
+      <div id="progress" hidden>
+        <div class="track"><div id="progress-bar"></div></div>
+        <p id="progress-text" class="note"></p>
+      </div>
+
+      <div id="log" aria-live="polite"></div>
+
+      <form id="composer">
+        <textarea id="input" rows="2" placeholder="Load a model, then ask something…" disabled></textarea>
+        <div class="buttons">
+          <button id="send" type="submit" disabled>Send</button>
+          <button id="stop" type="button" hidden>Stop</button>
+          <button id="reset" type="button" class="secondary" disabled>Clear</button>
+        </div>
+      </form>
+      <p id="stats" class="note"></p>
+    </main>
+    <script type="module" src="/src/chat/main.ts"></script>
+  </body>
+</html>
