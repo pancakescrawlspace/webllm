@@ -32,6 +32,24 @@ let loaded: ModelChoice | null = null;
 let history: ChatCompletionMessageParam[] = [];
 let generating = false;
 
+const IS_FIREFOX = /firefox/i.test(navigator.userAgent);
+const BROWSER_HINT = "WebGPU in some browsers is still incomplete (Firefox outside Windows in particular); this page works in Chrome, Edge and Safari 26+.";
+
+// Whatever was thrown, as readable text: WebLLM and WebGPU sometimes throw values that are not
+// Error objects (an event, a GPUError, a string), whose `.message` is then undefined.
+function errorText(err: unknown): string {
+  if (err instanceof Error) return err.message || err.name;
+  if (typeof err === "string") return err;
+  if (err && typeof err === "object") {
+    const o = err as { message?: unknown; reason?: unknown; type?: unknown };
+    if (typeof o.message === "string" && o.message) return o.message;
+    if (o.reason) return errorText(o.reason);
+    if (typeof o.type === "string") return `${o.type} event`;
+    try { return JSON.stringify(err); } catch { /* not serialisable */ }
+  }
+  return String(err);
+}
+
 async function detectWebGPU(): Promise<boolean | null> {
   if (!("gpu" in navigator)) return null;
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
@@ -39,8 +57,9 @@ async function detectWebGPU(): Promise<boolean | null> {
   const info = adapter.info;
   const name = [info?.vendor, info?.architecture, info?.description].filter(Boolean).join(" · ");
   const f16 = adapter.features.has("shader-f16");
-  gpuInfo.textContent = `WebGPU ✓ ${name || "adapter found"} · shader-f16 ${f16 ? "✓" : "✗ (using f32 weights)"}`;
-  gpuInfo.dataset.state = "ok";
+  gpuInfo.textContent = `WebGPU ✓ ${name || "adapter found"} · shader-f16 ${f16 ? "✓" : "✗ (using f32 weights)"}`
+    + (IS_FIREFOX ? ` · Caution: ${BROWSER_HINT}` : "");
+  gpuInfo.dataset.state = IS_FIREFOX ? "warn" : "ok";
   return f16;
 }
 
@@ -92,7 +111,8 @@ async function loadModel() {
     updateNote();
     input.focus();
   } catch (err) {
-    progressText.textContent = `Failed to load: ${(err as Error).message}`;
+    console.error("Model load failed:", err);
+    progressText.textContent = `Failed to load: ${errorText(err)}. ${BROWSER_HINT}`;
     loaded = null;
   } finally {
     setBusy(false);
