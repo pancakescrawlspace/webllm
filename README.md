@@ -148,8 +148,8 @@ pass itself, in plain JavaScript on the CPU, so that every intermediate result c
 changed. The tokens, the hidden states after each block and the greedy answers were checked against
 PyTorch's.
 
-It is a copy of a standalone demo, kept here to publish it; it is not developed further in this
-repository. Its files are plain JavaScript modules in `public/inspector/`, which Vite copies to the site
+It is a copy of a standalone demo, kept here to publish it; it is not developed in this repository.
+Don't edit `public/inspector/` here: changes are made in the original and copied over. Its files are plain JavaScript modules in `public/inspector/`, which Vite copies to the site
 unchanged (no TypeScript, no bundling).
 
 **What it shows:**

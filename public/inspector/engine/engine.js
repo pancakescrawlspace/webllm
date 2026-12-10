@@ -163,10 +163,14 @@ export class Engine {
     return best && best.n > 0 ? best : null;
   }
 
-  /** A new cache holding copies of the first n positions of a session's cache. */
+  /** A new cache holding copies of the first n positions of a session's cache (a skipped
+   *  block's cache was never filled and stays empty). */
   _cacheUpTo(s, n) {
     const row = this.KV * this.hd;
-    return { offset: n, layers: s.cache.layers.map((c) => ({ n, keys: c.keys.slice(0, Math.max(n, 1) * row), values: c.values.slice(0, Math.max(n, 1) * row) })) };
+    return { offset: n, layers: s.cache.layers.map((c) => {
+      const m = Math.min(n, c.n);
+      return { n: m, keys: c.keys.slice(0, Math.max(m, 1) * row), values: c.values.slice(0, Math.max(m, 1) * row) };
+    }) };
   }
 
   _store(ids, cache, key, act) {
@@ -407,7 +411,7 @@ export class Engine {
     const alloc = cache.layers.reduce((a, c) => a + c.keys.length + c.values.length, 0) * 4;
     t0 = times.reduce((a, b) => a + b, 0);
     emit("done", { prompt_tokens: ids.length, generated: out.length, ended, prefill_s: prefill,
-                   prefill_tok_s: prefill ? ids.length / prefill : null, decode_tok_s: times.length ? times.length / (t0 / 1000) : null,
+                   prefill_tok_s: prefill ? (ids.length - reuse) / prefill : null, reused: reuse, decode_tok_s: times.length ? times.length / (t0 / 1000) : null,
                    kv_used_bytes: used, kv_allocated_bytes: alloc, weights_bytes: this.overview().weights_bytes_in_memory, ids: context });
   }
 

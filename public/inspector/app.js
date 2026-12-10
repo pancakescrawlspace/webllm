@@ -371,7 +371,7 @@ function onEvent(gen, turn, box, ev, d) {
     gen.ids.forEach((id, p) => { const r = nextRegion(gen, id); if (p >= gen.givenFrom) gen.givenRegion.push(r); });   // inside <think>?
     gen.given.forEach((_, k) => placeSpan(gen, box, givenSpan(gen, k), gen.givenRegion[k]));
     if (d.activity) gen.promptAct = decodeAct(d.activity);
-    $("#status").textContent = `prompt read: ${d.tokens.length} tokens` + (d.reused ? ` (${d.reused} of them from the previous answer's cache)` : "") + ` in ${fmt(d.prefill_s, 2)} s; writing…`;
+    $("#status").textContent = `prompt read: ${d.tokens.length} tokens` + (d.reused ? ` (${d.reused} of them from a recent answer's cache)` : "") + ` in ${fmt(d.prefill_s, 2)} s; writing…`;
     gen.reused = d.reused || 0;
   } else if (ev === "token") {
     gen.tokens.push(d.token); gen.deltas.push(d.delta); gen.sampling.push(d.sampling); gen.ids.push(d.token.id);
@@ -404,7 +404,7 @@ function renderSequence(gen) {
 function renderStats(gen) {
   const d = gen.stats; if (!d) return;
   $("#stats").replaceChildren(el("div", { class: "kv" },
-    el("div", {}, "prompt"), el("div", {}, gen.reused ? `${d.prompt_tokens} tokens, of which ${gen.reused} were taken from the cache of the previous answer (the conversation so far; same interventions) and ${d.prompt_tokens - gen.reused} read in ${fmt(d.prefill_s, 2)} s`
+    el("div", {}, "prompt"), el("div", {}, gen.reused ? `${d.prompt_tokens} tokens, of which ${gen.reused} were taken from the cache of a recent answer that starts the same way (with the same interventions) and ${d.prompt_tokens - gen.reused} read in ${fmt(d.prefill_s, 2)} s`
       : `${d.prompt_tokens} tokens read in ${fmt(d.prefill_s, 2)} s (${fmt(d.prefill_tok_s, 1)} tokens/s: all positions in one pass)`),
     el("div", {}, "answer"), el("div", {}, `${d.generated} tokens, ${fmt(d.decode_tok_s, 1)} tokens/s (one forward pass per token)`),
     el("div", {}, "KV cache"), el("div", {}, `${fmtBytes(d.kv_used_bytes)} for the tokens read = ${fmtBytes(OV.kv_bytes_per_token)} per token (${OV.dims.blocks} blocks × keys and values × ${OV.dims.kv_heads} heads × ${OV.dims.head_dim} numbers × ${OV.kv_bytes_per_number} bytes); allocated ${fmtBytes(d.kv_allocated_bytes)} (doubled whenever it is full)`),
@@ -444,7 +444,7 @@ function renderInspector(gen, p, R) {
   const box = $("#inspector");
   const tgt = R.target, isActual = tgt.id === actual.id;
   box.replaceChildren(el("h2", {}, `Inspector: position ${p}, `, tok(actual)),
-    el("p", { class: "hint" }, R.reused ? `Recomputed in ${fmt(R.seconds, 2)} s: the keys and values of the first ${R.reused} tokens from the answer's cache, then one forward pass for the last of the ${p} tokens before this one, recording everything there. `
+    el("p", { class: "hint" }, R.reused ? `Recomputed in ${fmt(R.seconds, 2)} s: the keys and values of the first ${R.reused} tokens from the cache of a recent answer, then one forward pass for the last of the ${p} tokens before this one, recording everything there. `
       : `Recomputed in ${fmt(R.seconds, 2)} s: one forward pass over the ${p} tokens before this one, recording everything at the last of them. `,
       isActual ? "The contributions below are to the score of the token that came next." : ["The contributions below are to the score of ", tok(tgt), " (chosen in stage 5), not of the token that came next."]));
 
