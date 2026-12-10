@@ -12,7 +12,7 @@ npm run build    # static multi-page site in dist/
 ```
 
 **Requirements:** a WebGPU-capable browser, such as recent Chrome or Edge, Safari 26+, or Firefox 141+ on
-Windows. The dev tooling uses Vite 8 and TypeScript on Node 24 LTS (`.nvmrc`).
+Windows (the LLM inspector runs on the CPU and needs no WebGPU). The dev tooling uses Vite 8 and TypeScript on Node 24 LTS (`.nvmrc`).
 
 Every demo downloads its weights once. They are cached in the browser (Cache Storage), so later loads take
 seconds. `src/style.css` holds the shared light/dark styling; each demo lives in its own folder.
@@ -137,6 +137,49 @@ Runtime GPU-buffer outputs, or graph capture) is the next step for higher frame 
 | `src/depth/relief.ts` | Three.js 3D relief view (displacement shader, orbit controls) |
 | `src/depth/colormap.ts` | Turbo colormap for the heatmap |
 | `src/depth/protocol.ts` | Message types between page and worker |
+
+## Demo 4: LLM inspector (`/inspector/`)
+
+A chat with [SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct)
+(Hugging Face, Apache 2.0: 135 million weights, 269 MB) in which every token of an answer can be opened
+to see how it was computed. Unlike the other demos it uses no ML library: the page downloads the
+model's `.safetensors` file and tokenizer from Hugging Face (at a fixed revision) and computes the forward
+pass itself, in plain JavaScript on the CPU, so that every intermediate result can be recorded and
+changed. The tokens, the hidden states after each block and the greedy answers were checked against
+PyTorch's.
+
+It is a copy of a standalone demo, kept here to publish it; it is not developed further in this
+repository. Its files are plain JavaScript modules in `public/inspector/`, which Vite copies to the site
+unchanged (no TypeScript, no bundling).
+
+**What it shows:**
+
+- **Chat & inspect:** each answer token coloured by its probability; clicking one shows the input
+  tokens, the embedding, each of the 30 blocks' contribution to the token's score (direct logit
+  attribution) and its logit lens, the earlier tokens each head reads, the scores and the sampling.
+- **Interventions:** switch attention heads off, skip blocks, bias tokens, add a steering vector (the
+  difference of two texts' hidden states) after a block; edit the model's answer and let it continue.
+- **Network:** the size of every head's output and feed-forward part per token and block, played back
+  over the answer; the architecture drawn from the weight file.
+- **Weights:** files, tensors and sizes per layer; how bfloat16 stores a number, bit by bit.
+- **Tokenizer:** text to tokens with their bytes, the special tokens, the chat template.
+
+**Speed (M3 Max, one thread):** a prompt is read at about 11 tokens/s and an answer written at about
+9 tokens/s (measured in Node with the same code). The key/value cache of recent answers is reused, so a
+conversation's next turn reads only the new text and opening a token takes about 1 s. In Chrome on macOS,
+a window behind another app ran about 5 times slower: macOS then runs the tab's process at background
+priority, on the efficiency cores. The weights are held as 32-bit floats (513 MB), so it needs a desktop
+browser.
+
+| File | Purpose |
+|---|---|
+| `public/inspector/index.html`, `app.js`, `style.css` | The page: chat, inspector, network, weights and tokenizer views |
+| `public/inspector/engine/worker.js` | Web Worker: downloads and caches the model, answers the page's requests |
+| `public/inspector/engine/engine.js` | Generation with sampling, inspection (logit lens, attribution), steering, the reused caches |
+| `public/inspector/engine/model.js` | The forward pass, with recording and interventions |
+| `public/inspector/engine/cpu.js` | The tensor operations (matrix product, RMSNorm, RoPE, attention, SwiGLU) |
+| `public/inspector/engine/tokenizer.js` | Byte-level BPE and the chat template |
+| `public/inspector/engine/safetensors.js` | Reads a `.safetensors` header; bfloat16 to float32 |
 
 ## Publishing on GitHub Pages
 

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM inspector in the browser</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="not-loaded">
+<header>
+  <a href="../" class="muted">← All demos</a>
+  <h1>LLM inspector</h1>
+  <select id="model-select" title="the model this page runs"></select>
+  <span id="model-line" class="muted">the model is not loaded yet</span>
+  <nav id="tabs">
+    <button data-tab="chat" class="on">Chat &amp; inspect</button>
+    <button data-tab="network">Network</button>
+    <button data-tab="weights">Weights</button>
+    <button data-tab="tokenizer">Tokenizer</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ============ loading the model ============ -->
+  <section id="load-panel" class="card">
+    <h2>A language model, running in this page, with every step in view</h2>
+    <p>This page downloads a small language model, <b>SmolLM2-135M-Instruct</b> (Hugging Face, Apache 2.0:
+      135 million weights, 269 MB), from Hugging Face and runs it here, in your browser: every computation
+      of every token is done by this page's own JavaScript, on the CPU, and can be opened, recorded and
+      changed. Nothing you type leaves your computer. The browser keeps the download, so a second visit
+      starts at once.</p>
+    <p class="hint">It needs a desktop browser with about 1.5 GB of memory to spare (the weights are held as
+      32-bit numbers). It writes about 9 tokens a second and reads a prompt at about 11 tokens a second
+      (measured on an Apple M3 Max).</p>
+    <div class="row">
+      <button id="load">Load the model (269 MB)</button>
+      <button id="load-cancel" class="quiet" hidden>Cancel</button>
+      <span id="load-status" class="muted"></span>
+    </div>
+    <div id="load-bar" class="progress" hidden><div></div></div>
+  </section>
+
+  <!-- ============ chat and inspector ============ -->
+  <section id="tab-chat" class="tab on">
+    <div class="col left">
+      <details id="settings-box" class="card">
+        <summary>Settings and interventions</summary>
+        <div id="settings"></div>
+      </details>
+      <div class="card">
+        <h2>Conversation</h2>
+        <p class="hint">Each token of an answer is coloured by the probability the model gave it when it was
+          chosen (green: likely, red: unlikely). Click a token to see how it was computed. A model this small
+          answers simple questions and often gets facts wrong: what is shown is how it computes, not what is true.</p>
+        <div id="conversation"></div>
+        <textarea id="input" rows="3" placeholder="Type a message (Enter sends, Shift+Enter is a new line)"></textarea>
+        <div class="row">
+          <button id="send">Send</button>
+          <button id="stop" disabled>Stop</button>
+          <button id="reset" class="quiet">New conversation</button>
+          <span id="status" class="muted"></span>
+        </div>
+      </div>
+      <details class="card" id="sequence-box">
+        <summary>What the model reads: the whole token sequence of the last answer</summary>
+        <p class="hint">The chat template turned the messages into this text; the tokenizer cut it into
+          these tokens (special tokens in purple). The answer's tokens follow. Click any token to see the
+          prediction at that point.</p>
+        <div id="sequence" class="chips"></div>
+      </details>
+      <div class="card" id="stats-box">
+        <h2>Generation</h2>
+        <div id="stats" class="muted">No answer yet.</div>
+      </div>
+    </div>
+    <div class="col right">
+      <div id="inspector" class="card">
+        <h2>Inspector</h2>
+        <p class="muted">Send a message, then click a token of the answer (or of the sequence) to see every
+          step that produced it.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ network ============ -->
+  <section id="tab-network" class="tab">
+    <div class="card">
+      <h2>Activity across the network</h2>
+      <p class="hint" id="activity-hint"></p>
+      <div class="row">
+        <button id="act-play">Play</button>
+        <input id="act-slider" type="range" min="0" max="0" value="0">
+        <span id="act-label" class="muted"></span>
+      </div>
+      <div class="row">
+        <label>Colour scale <select id="act-scale">
+          <option value="block">per block: largest value of that block in this answer = darkest</option>
+          <option value="global">per group: largest value anywhere in this answer = darkest</option>
+        </select></label>
+      </div>
+      <div class="activity-wrap"><canvas id="act-map"></canvas><div id="act-tip" class="tip"></div></div>
+      <h3>Over the whole sequence</h3>
+      <p class="hint">One column per token, one row per block; the colour is the size of what the
+        <select id="time-metric">
+          <option value="1">feed-forward part</option>
+          <option value="0">attention part</option>
+          <option value="2">block's output (x after the block)</option>
+        </select> added. Click a column to select that token.</p>
+      <div class="activity-wrap"><canvas id="time-map"></canvas><div id="time-tip" class="tip"></div></div>
+    </div>
+    <div class="card">
+      <h2>The architecture, drawn from the weight file</h2>
+      <p class="hint">Every box is a tensor of the model, with its name and its shape as
+        <code>[out, in]</code>; click one to see it in the Weights tab.</p>
+      <div id="arch"></div>
+    </div>
+  </section>
+
+  <!-- ============ weights ============ -->
+  <section id="tab-weights" class="tab">
+    <div class="col left">
+      <div class="card"><h2>Files</h2><div id="files"></div></div>
+      <div class="card"><h2>Totals</h2><div id="totals"></div></div>
+    </div>
+    <div class="col right">
+      <div class="card">
+        <h2>Layers and tensors</h2>
+        <div class="seg" id="weights-view"><button data-v="layers" class="on">Layers</button><button data-v="tensors">Tensors</button></div>
+        <div id="layers-view"><div id="layers"></div></div>
+        <div id="tensors-view" style="display:none">
+          <div class="row"><label>Show <select id="tensor-group"></select></label></div>
+          <div id="tensors"></div>
+        </div>
+      </div>
+      <div class="card" id="tensor-detail"><p class="muted">Click a tensor.</p></div>
+    </div>
+  </section>
+
+  <!-- ============ tokenizer ============ -->
+  <section id="tab-tokenizer" class="tab">
+    <div class="col left">
+      <div class="card">
+        <h2>Text to tokens</h2>
+        <textarea id="tok-input" rows="5">Ik schreeuwde in mijn nood tot de Heer. The tokenizer cuts text into pieces; unbelievably, 1234567 is cut too.</textarea>
+        <div id="tok-out" class="chips"></div>
+        <p class="hint" id="tok-count"></p>
+      </div>
+      <div class="card"><h2>Special tokens</h2><div id="specials" class="chips"></div></div>
+      <details class="card"><summary>The chat template (Jinja)</summary><pre id="template"></pre></details>
+    </div>
+    <div class="col right">
+      <div class="card" id="token-detail"><p class="muted">Click a token to see its row of the embedding
+        table and the tokens whose rows are most similar.</p></div>
+    </div>
+  </section>
+</main>
+<footer class="hint">Part of <a href="../">Machine learning in the browser</a>. The model:
+  <a href="https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct">HuggingFaceTB/SmolLM2-135M-Instruct</a> (Apache 2.0).</footer>
+<script src="app.js"></script>
+</body>
+</html>
