@@ -164,8 +164,8 @@ unchanged (no TypeScript, no bundling).
 - **Weights:** files, tensors and sizes per layer; how bfloat16 stores a number, bit by bit.
 - **Tokenizer:** text to tokens with their bytes, the special tokens, the chat template.
 
-**Speed (M3 Max, one thread):** a prompt is read at about 11 tokens/s and an answer written at about
-9 tokens/s (measured in Node with the same code). The key/value cache of recent answers is reused, so a
+**Speed (M3 Max, Chrome, one thread):** a 38-token prompt was read at 11.1 tokens/s and an answer of 187
+tokens written at 8.5 tokens/s, as fast as the same code in Node. The key/value cache of recent answers is reused, so a
 conversation's next turn reads only the new text and opening a token takes about 1 s. In Chrome on macOS,
 a window behind another app ran about 5 times slower: macOS then runs the tab's process at background
 priority, on the efficiency cores. The weights are held as 32-bit floats (513 MB), so it needs a desktop
