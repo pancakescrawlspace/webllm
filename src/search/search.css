@@ -23,3 +23,7 @@ button.more { margin-top: 6px; padding: 3px 10px; font-size: 0.8rem; }
 .about { font-size: 0.85rem; color: var(--muted); line-height: 1.5; border-top: 1px solid var(--border); padding-top: 10px; margin-top: auto; }
 .about p { margin: 0 0 6px; }
 .about a { color: inherit; }
+select.narrow { flex: 0 0 auto; }
+#model-info { margin-top: -4px; }
+.about ul { margin: 0 0 6px; padding-left: 18px; }
+.about li { margin: 2px 0; }

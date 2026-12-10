@@ -1,8 +1,8 @@
-import type { FromWorker, Hit, ToWorker } from "./protocol";
+import type { Device, FromWorker, Hit, ModelInfo, ToWorker } from "./protocol";
 import "../style.css";
 import "./search.css";
 
-// Questions from the test set the search was scored on; the model ranks a passage that
+// Questions from the test set the search was scored on; EmbeddingGemma ranks a passage that
 // answers each of these first.
 const EXAMPLES = [
   "How does Mommsen judge Cicero as a statesman?",
@@ -13,12 +13,14 @@ const EXAMPLES = [
 ];
 const K = 10; // results shown
 const SHORT = 420; // characters of a passage shown before "Show the whole passage"
-const MODEL_FILE = "embeddinggemma-300m-ONNX"; // to recognise the model in the browser's cache
-// What a first load downloads: the model (217 MB) and the data (24 MB). The files start one after
-// another (the data from this site first), so their sum grows; the bar uses this until it is reached.
-const EXPECTED_BYTES = 241e6;
+const DATA = new URL("data/", location.href).href;
+const STORE = "mommsen-search"; // localStorage: the last model and backend chosen
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+const gpuInfo = $("#gpu-info");
+const modelSelect = $<HTMLSelectElement>("#model");
+const deviceSelect = $<HTMLSelectElement>("#device");
+const modelInfo = $("#model-info");
 const loadBtn = $<HTMLButtonElement>("#load");
 const cancelBtn = $<HTMLButtonElement>("#cancel");
 const progress = $("#progress");
@@ -29,11 +31,21 @@ const searchBtn = $<HTMLButtonElement>("#search");
 const examplesEl = $("#examples");
 const results = $("#results");
 const stats = $("#stats");
+const credits = $("#model-credits");
 
-let ready = false;
+let models: ModelInfo[] = [];
+let gpuOK = false; // WebGPU in this browser
+let preferred: Device = "webgpu"; // the backend last chosen, used whenever the model allows it
+let loadedKey = ""; // "model|device" of the loaded model
 let loading = false;
 let nextId = 1;
 let current = 0; // the search whose results are wanted
+
+const selected = () => models.find((m) => m.key === modelSelect.value)!;
+const selectedDevice = () => deviceSelect.value as Device;
+const selectionKey = () => `${modelSelect.value}|${selectedDevice()}`;
+const backendName = (d: Device) => (d === "webgpu" ? "WebGPU" : "WebAssembly (CPU)");
+const mb = (n: number) => `${(n / 1e6).toFixed(0)} MB`;
 
 // ---- worker ----------------------------------------------------------------------------------------
 
@@ -49,7 +61,8 @@ const handleMessage = ({ data }: MessageEvent<FromWorker>) => {
   onLoadMessage?.(data);
 };
 
-// A worker that Cancel can stop (which aborts its downloads) and replace with a fresh one.
+// One worker per loaded model: a new load, or Cancel (which aborts its downloads), ends the old
+// one, so that its memory (and on WebGPU, its GPU buffers) is freed.
 function makeWorker(): Worker {
   const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   w.onmessage = handleMessage;
@@ -58,35 +71,41 @@ function makeWorker(): Worker {
 let worker = makeWorker();
 let cancelLoad: (() => void) | null = null;
 
-const mb = (n: number) => `${(n / 1e6).toFixed(0)} MB`;
-
 async function loadModel() {
-  if (loading || ready) return;
+  if (loading || loadedKey === selectionKey()) return;
+  const m = selected();
+  const device = selectedDevice();
+  const key = selectionKey();
   loading = true;
+  loadedKey = "";
+  worker.terminate();
+  worker = makeWorker();
   refreshControls();
   progress.hidden = false;
   progressBar.style.width = "0%";
-  progressText.textContent = "Starting…";
+  progressText.textContent = `Loading ${m.label} on ${backendName(device)}…`;
   cancelBtn.hidden = false;
   try {
     await new Promise<void>((resolve, reject) => {
       cancelLoad = () => reject(new Error("cancelled"));
       onLoadMessage = (msg) => {
         if (msg.type === "progress") {
-          const total = Math.max(msg.total, EXPECTED_BYTES);
+          // the files start one after another (the data from this site first), so their sum
+          // grows; until it reaches the known total, the bar uses that
+          const total = Math.max(msg.total, m.download_bytes);
           progressBar.style.width = `${((100 * msg.loaded) / total).toFixed(1)}%`;
           progressText.textContent = `Downloading: ${mb(msg.loaded)} of ${mb(total)} (${msg.file})`;
         } else if (msg.type === "status") {
           progressText.textContent = msg.text;
         } else if (msg.type === "ready") {
-          ready = true;
-          stats.textContent = `Ready in ${(msg.ms / 1000).toFixed(1)} s: ${msg.passages.toLocaleString("en")} passages.`;
+          loadedKey = key;
+          stats.textContent = `${m.label} on ${backendName(device)}: ready in ${(msg.ms / 1000).toFixed(1)} s, ${msg.passages.toLocaleString("en")} passages.`;
           resolve();
         } else if (msg.type === "error") {
           reject(new Error(msg.message));
         }
       };
-      send({ type: "load", base: new URL("data/", location.href).href });
+      send({ type: "load", base: DATA, key: m.key, device });
     });
     progress.hidden = true;
     if (queryInput.value.trim()) runSearch();
@@ -116,7 +135,7 @@ cancelBtn.onclick = () => {
 function runSearch() {
   const query = queryInput.value.trim();
   if (!query) return;
-  if (!ready) return void loadModel();
+  if (loadedKey !== selectionKey()) return void loadModel();
   current = nextId++;
   stats.textContent = "Searching…";
   send({ type: "search", id: current, query, k: K });
@@ -124,7 +143,9 @@ function runSearch() {
 
 function showResults(id: number, hits: Hit[], embedMs: number, compareMs: number) {
   if (id !== current) return;
-  stats.textContent = `The ${K} closest passages: the question embedded in ${embedMs.toFixed(0)} ms, compared with every passage in ${compareMs.toFixed(0)} ms.`;
+  const [key, device] = loadedKey.split("|");
+  const m = models.find((x) => x.key === key)!;
+  stats.textContent = `The ${K} closest passages by ${m.label} on ${backendName(device as Device)}: the question embedded in ${embedMs.toFixed(0)} ms, compared with every passage in ${compareMs.toFixed(0)} ms.`;
   results.replaceChildren(...hits.map(renderHit));
 }
 
@@ -166,15 +187,98 @@ function renderHit(h: Hit): HTMLElement {
   return art;
 }
 
+// ---- controls --------------------------------------------------------------------------------------
+
 function refreshControls() {
+  const m = selected();
+  const ready = loadedKey === selectionKey();
   loadBtn.hidden = ready;
-  loadBtn.disabled = loading;
+  loadBtn.disabled = loading || !m;
+  loadBtn.textContent = m ? `Load ${m.label} (${mb(m.download_bytes)}, once)` : "Load";
   searchBtn.textContent = ready ? "Search" : "Load and search";
-  searchBtn.disabled = loading;
+  searchBtn.disabled = loading || !m;
+  modelSelect.disabled = deviceSelect.disabled = loading;
+  if (m) {
+    const s = m.scores;
+    modelInfo.replaceChildren(
+      `${m.about}. On the 22 test questions a passage that answers came first for ${s.hit1} and was in the top 10 for ${s.hit10} (MRR ${s.mrr.toFixed(2)}). ${m.devices_note}`,
+    );
+  }
+}
+
+/** The backends the selected model may run on here; the preferred one if it is among them. */
+function applyDevice() {
+  const m = selected();
+  const webgpu = gpuOK && m.devices.includes("webgpu");
+  deviceSelect.querySelector<HTMLOptionElement>('option[value="webgpu"]')!.disabled = !webgpu;
+  deviceSelect.value = preferred === "webgpu" && webgpu ? "webgpu" : "wasm";
+}
+
+function onSelectionChange(e: Event) {
+  if (e.target === deviceSelect) preferred = selectedDevice();
+  applyDevice();
+  localStorage.setItem(STORE, JSON.stringify({ model: modelSelect.value, device: preferred }));
+  refreshControls();
+}
+
+/** Whether the browser's cache holds the selected model's ONNX files (then load at once). */
+async function cached(m: ModelInfo): Promise<boolean> {
+  try {
+    const keys = (await (await caches.open("transformers-cache")).keys()).map((r) => r.url);
+    return m.onnx_files.every((f) => keys.some((u) => u.includes(`${m.repo}/resolve/${m.revision}/${f}`)));
+  } catch {
+    return false; // no Cache Storage (a private window)
+  }
+}
+
+async function detectWebGPU(): Promise<boolean> {
+  const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<{ info?: { vendor?: string; architecture?: string } } | null> } }).gpu;
+  const adapter = gpu ? await gpu.requestAdapter().catch(() => null) : null;
+  if (!adapter) {
+    gpuInfo.dataset.state = "warn";
+    gpuInfo.textContent = "No WebGPU in this browser: the model runs on the CPU (WebAssembly).";
+    return false;
+  }
+  const what = [adapter.info?.vendor, adapter.info?.architecture].filter(Boolean).join(" ");
+  gpuInfo.dataset.state = "ok";
+  gpuInfo.textContent = `WebGPU available${what ? ` (${what})` : ""}.`;
+  return true;
+}
+
+function renderCredits() {
+  credits.replaceChildren(
+    ...models.map((m) => {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = m.card_url;
+      a.textContent = m.label;
+      const lic = document.createElement("a");
+      lic.href = m.licence_url;
+      lic.textContent = m.licence;
+      const s = m.scores;
+      li.append(a, ` (${m.about}): ${s.hit1} first, ${s.hit10} in the top 10 of ${s.n}; `, lic, ".");
+      return li;
+    }),
+  );
+}
+
+async function init() {
+  const [list, gpu] = await Promise.all([fetch(`${DATA}models.json`).then((r) => r.json() as Promise<ModelInfo[]>), detectWebGPU()]);
+  models = list;
+  gpuOK = gpu;
+  modelSelect.replaceChildren(...models.map((m) => new Option(`${m.label} · ${mb(m.download_bytes)}`, m.key)));
+  const saved = JSON.parse(localStorage.getItem(STORE) ?? "{}") as { model?: string; device?: Device };
+  if (saved.model && models.some((m) => m.key === saved.model)) modelSelect.value = saved.model;
+  if (saved.device === "wasm" || saved.device === "webgpu") preferred = saved.device;
+  applyDevice();
+  renderCredits();
+  refreshControls();
+  if (await cached(selected())) void loadModel();
 }
 
 loadBtn.onclick = () => void loadModel();
 searchBtn.onclick = runSearch;
+modelSelect.onchange = deviceSelect.onchange = onSelectionChange;
 queryInput.onkeydown = (e) => {
   if (e.key === "Enter") runSearch();
 };
@@ -191,14 +295,6 @@ examplesEl.replaceChildren(
     return b;
   }),
 );
-refreshControls();
-
-// A model kept in the browser's cache by an earlier visit loads at once.
-(async () => {
-  try {
-    const cache = await caches.open("transformers-cache");
-    if ((await cache.keys()).some((r) => r.url.includes(MODEL_FILE) && r.url.endsWith(".onnx_data"))) void loadModel();
-  } catch {
-    // no Cache Storage (a private window): wait for the button
-  }
-})();
+init().catch((err) => {
+  stats.textContent = `Could not start: ${(err as Error).message}`;
+});

@@ -12,7 +12,7 @@ npm run build    # static multi-page site in dist/
 ```
 
 **Requirements:** a WebGPU-capable browser, such as recent Chrome or Edge, Safari 26+, or Firefox 141+ on
-Windows (the LLM inspector and the Mommsen search run on the CPU and need no WebGPU). The dev tooling uses Vite 8 and TypeScript on Node 24 LTS (`.nvmrc`).
+Windows (the LLM inspector runs on the CPU and needs no WebGPU; the Mommsen search uses WebGPU when there is one). The dev tooling uses Vite 8 and TypeScript on Node 24 LTS (`.nvmrc`).
 
 Every demo downloads its weights once. They are cached in the browser (Cache Storage), so later loads take
 seconds. `src/style.css` holds the shared light/dark styling; each demo lives in its own folder.
@@ -185,41 +185,50 @@ browser.
 
 Ask a question in your own words and get the passages of Theodor Mommsen's *History of Rome* (W. P.
 Dickson's English translation, 865,000 words in 5,924 passages) that answer it best, found by meaning
-rather than by matching words. [EmbeddingGemma 300M](https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX)
-(Google, Gemma Terms of Use) runs in the page through Transformers.js and turns the question into a vector
-of 768 numbers; the worker compares it with the passages' vectors (cosine similarity) and shows the 10
-closest. The question never leaves the page. Search only: it does not write answers.
+rather than by matching words. An embedding model runs in the page through Transformers.js and turns the
+question into a vector; the worker compares it with the passages' vectors (cosine similarity) and shows the
+10 closest. The question never leaves the page. Search only: it does not write answers.
 
-The passages' vectors were computed in advance, with the same model file and the same ONNX Runtime
-version on WebAssembly, so that they and the page's question vectors come from the same arithmetic: the
-native runtime's vectors differ slightly (cosine about 0.997), enough to reorder close passages. They
-are served by the site itself: `public/search/data/` holds `vectors.f32` (5,924 × 768 32-bit floats,
-18 MB), `passages.json` (6 MB) and `meta.json` (the model's repository, revision and file, and the
-prompt that goes before a question). They are made by a separate preparation project, which also
-scores the search on 22 test questions with known answers; don't edit them here.
+**Three models, two backends.** Each model on WebGPU or on the CPU (WebAssembly, 4 threads); the page
+remembers the choice and loads a model by itself when it is in the browser's cache.
 
-**One model, one backend.** The 4-bit version without block-quantized gather
-(`onnx/model_no_gather_q4.onnx`, 195 MB, plus a 21 MB tokenizer), on WebAssembly with 4 threads. The plain
-4-bit file does not load on WebAssembly (onnxruntime-web has no `GatherBlockQuantized`); this one reads
-a token's row of the vocabulary table by multiplying a one-hot vector with the whole table, which makes it
-slower, but a question still takes a fraction of a second.
+| Model | File | Download | Backends | Test questions: answer first / in top 10 |
+|---|---|---|---|---|
+| [EmbeddingGemma 300M](https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX) (Gemma Terms of Use) | 4-bit, without block-quantized gather | 241 MB | WebGPU, WASM | 12 / 19 of 22 |
+| [nomic-embed-text v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5) (Apache 2.0) | 8-bit | 162 MB | WASM only | 9 / 16 |
+| [Snowflake Arctic Embed XS](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs) (Apache 2.0) | 32-bit | 106 MB | WebGPU, WASM | 7 / 13 |
 
-**Measured (M3 Max):** the first load (241 MB) took 11.3 s in Chrome, later loads 3-4 s from the cache. A
-question takes 0.24 s to embed with the same runtime in Node (WebAssembly, 4 threads). In Chrome it was
-measured only with the window behind another app: 1.3-3.4 s (macOS then runs the tab on the efficiency
-cores; see Demo 4). Comparing the question with the 5,924 vectors takes tens of milliseconds.
+Downloads include the model's passage vectors and the passages from this site. EmbeddingGemma's plain
+4-bit file does not load on WebAssembly (onnxruntime-web has no `GatherBlockQuantized`); the variant used
+reads the vocabulary table by a one-hot multiplication, slower but fine. nomic's 8-bit file rounds the
+activations to integers in every layer, so on WebGPU tiny differences in arithmetic grow and its results
+differ (13 of the 22 test questions got another top 10); its 4-bit file agrees across backends but ranks
+worse (first for only 4 of 22), so nomic runs on WebAssembly only.
 
-**Scores** on 22 test questions about the book: a passage that answers the question comes first for 12
-and is among the first ten for 19 (the original model in PyTorch: 11 and 18). For all 22, the page
-returns the same 10 passages with the same scores as the preparation did.
+**The passages' vectors** were computed in advance, per model, with the same model file and the same ONNX
+Runtime version on WebAssembly, so that they and the page's question vectors come from the same
+arithmetic: the native runtime's vectors differ slightly (cosine about 0.997), enough to reorder close
+passages. WebGPU agrees with WebAssembly for the files with float activations. Checked in Chrome: for every
+model on every backend offered, all 22 test questions give the same 10 passages with the same scores as
+the preparation. They are served by the site itself: `public/search/data/` holds `passages.json` (6 MB),
+`models.json` (the list the page offers) and per model `meta.json` (repository, revision, file, pooling,
+the prefix before a question) and `vectors.f32` (5,924 × 768 or 384 32-bit floats). They are made by a
+separate preparation project, which also scores each model on 22 test questions with known answers;
+don't edit them here.
+
+**Measured (M3 Max, Chrome, the window behind another app):** a question embedded by EmbeddingGemma in
+0.1 s on WebGPU and 0.26 s on WebAssembly (another time 1.5 s: a window behind another app may run on the
+efficiency cores, see Demo 4); by nomic in 0.2 s; by Arctic in 10 ms on WebGPU and 5 ms on WebAssembly,
+where the small model gains nothing from the graphics chip. Comparing with all passages: 6-53 ms. The
+first load of EmbeddingGemma (241 MB) took 11.3 s; from the cache 0.2-4 s.
 
 | File | Purpose |
 |---|---|
-| `search/index.html` | Page shell, with the credits for the text and the model |
-| `src/search/main.ts` | UI: loading, examples, search, results |
-| `src/search/worker.ts` | Web Worker: downloads the data and the model, embeds the question, ranks the passages |
-| `src/search/protocol.ts` | Message types between page and worker |
-| `public/search/data/` | The passages and their vectors (made elsewhere; see above) |
+| `search/index.html` | Page shell, with the credits for the text and the models |
+| `src/search/main.ts` | UI: model and backend, loading, examples, search, results |
+| `src/search/worker.ts` | Web Worker: downloads the data and the model, embeds the question (pooling as in the preparation), ranks the passages |
+| `src/search/protocol.ts` | Message types between page and worker; the model list's entries |
+| `public/search/data/` | The passages and each model's vectors (made elsewhere; see above) |
 
 The text is in the public domain; it comes from [Project Gutenberg](https://www.gutenberg.org/ebooks/10706),
 whose licence asks that a republished text carry no reference to Project Gutenberg, and allows crediting
@@ -229,7 +238,7 @@ it as the source: the passages contain none, and the page credits it in its foot
 
 The site is static: `npm run build` writes it to `dist/`, and every page downloads its model
 from Hugging Face in the visitor's browser (allowed from any site), so no server is needed. (The
-Mommsen search also loads 24 MB of data from the site itself.)
+Mommsen search also loads its passages and vectors, 15-24 MB per model, from the site itself.)
 `.github/workflows/deploy.yml` builds and publishes it on every push to `main`; switch it on once
 under the repository's Settings → Pages → Source: GitHub Actions. The site then appears at
 `https://<account>.github.io/<repository>/`; `base: "./"` in `vite.config.ts` makes it work

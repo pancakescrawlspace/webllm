@@ -1,15 +1,18 @@
-// Holds the passages, their vectors and the embedding model, and answers searches: the question
-// is embedded here, in the browser, and compared with every passage's vector.
+// Holds the passages, one model's passage vectors and that model, and answers searches: the
+// question is embedded here, in the browser, and compared with every passage's vector.
 //
-// The passage vectors were computed in advance with the same model, library, version and
-// settings (Transformers.js, EmbeddingGemma's ONNX version with 4-bit weights, each text
-// embedded alone): meta.json names the model, its revision and the prompt questions need.
+// The passage vectors were computed in advance with the same model file, the same library
+// versions and the same pooling, on WebAssembly; meta.json names the model, its revision and
+// file, the pooling and the prefix a question needs. WebGPU gives practically the same vectors
+// as WebAssembly (cosine above 0.9999995 for these files), so either backend fits them.
 import { AutoModel, AutoTokenizer, env } from "@huggingface/transformers";
-import type { FromWorker, Hit, ToWorker } from "./protocol";
+import type { Device, FromWorker, Hit, ToWorker } from "./protocol";
 
 interface Meta {
-  model: { repo: string; revision: string; dtype: string; file?: string }; // file: the ONNX file's base name
-  query_prompt: string;
+  key: string;
+  model: { repo: string; revision: string; dtype: string; file: string };
+  pooling: "sentence_embedding" | "mean" | "cls";
+  query_prefix: string;
   count: number;
   dims: number;
 }
@@ -17,6 +20,10 @@ interface Passage {
   id: string;
   label: string;
   text: string;
+}
+interface OutTensor {
+  data: Float32Array;
+  dims: number[];
 }
 type Tokenizer = Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>>;
 type Model = Awaited<ReturnType<typeof AutoModel.from_pretrained>>;
@@ -67,36 +74,68 @@ async function download(url: string, name: string): Promise<Uint8Array> {
   return out;
 }
 
-/** The text's vector, scaled to length 1. */
-async function embed(text: string): Promise<Float32Array> {
-  if (!tokenizer || !model) throw new Error("Model not loaded");
-  const inputs = await tokenizer([text], { padding: true, truncation: true });
-  const out = (await model(inputs)) as { sentence_embedding: { data: Float32Array } };
-  const v = Float32Array.from(out.sentence_embedding.data);
+/** One vector from the model's outputs, scaled to length 1, exactly as the preparation
+ *  (prepare.mjs, pool) made the passages' vectors: change both together.
+ *  sentence_embedding: the model's own; mean: the mean of the last hidden states over the
+ *  tokens; cls: the first token's. */
+function pool(kind: Meta["pooling"], out: Record<string, OutTensor>, mask: { data: ArrayLike<bigint | number> }): Float32Array {
+  let v: Float32Array;
+  if (kind === "sentence_embedding") {
+    v = Float32Array.from(out.sentence_embedding.data);
+  } else {
+    const h = out.last_hidden_state;
+    const T = h.dims[1];
+    const D = h.dims[2];
+    const x = h.data;
+    v = new Float32Array(D);
+    if (kind === "cls") {
+      v.set(x.subarray(0, D));
+    } else if (kind === "mean") {
+      const keep = mask.data;
+      const acc = new Float64Array(D);
+      let n = 0;
+      for (let t = 0; t < T; t++) {
+        if (!Number(keep[t])) continue;
+        n++;
+        for (let j = 0; j < D; j++) acc[j] += x[t * D + j];
+      }
+      for (let j = 0; j < D; j++) v[j] = acc[j] / n;
+    } else {
+      throw new Error(`unknown pooling ${kind}`);
+    }
+  }
   let n = 0;
   for (const x of v) n += x * x;
   n = Math.sqrt(n);
-  for (let i = 0; i < v.length; i++) v[i] /= n;
+  for (let j = 0; j < v.length; j++) v[j] /= n;
   return v;
 }
 
-async function load(base: string) {
+/** The text's vector, of length 1. */
+async function embed(text: string): Promise<Float32Array> {
+  if (!tokenizer || !model || !meta) throw new Error("Model not loaded");
+  const inputs = await tokenizer([text], { padding: true, truncation: true });
+  const out = (await model(inputs)) as Record<string, OutTensor>;
+  return pool(meta.pooling, out, inputs.attention_mask as { data: ArrayLike<bigint> });
+}
+
+async function load(base: string, key: string, device: Device) {
   const t0 = performance.now();
   const dec = new TextDecoder();
-  meta = JSON.parse(dec.decode(await download(base + "meta.json", "meta.json"))) as Meta;
+  meta = JSON.parse(dec.decode(await download(`${base}${key}/meta.json`, "meta.json"))) as Meta;
   const m = meta;
   const progress_callback = (p: { status: string; file?: string; loaded?: number; total?: number }) => {
     if (p.status === "progress" && p.file) report(p.file, p.loaded ?? 0, p.total ?? 0);
   };
   const [vec, pas, tok, mod] = await Promise.all([
-    download(base + "vectors.f32", "vectors.f32"),
-    download(base + "passages.json", "passages.json"),
+    download(`${base}${key}/vectors.f32`, "vectors.f32"),
+    download(`${base}passages.json`, "passages.json"),
     AutoTokenizer.from_pretrained(m.model.repo, { revision: m.model.revision, progress_callback }),
     AutoModel.from_pretrained(m.model.repo, {
       revision: m.model.revision,
       dtype: m.model.dtype as never,
-      model_file_name: m.model.file ?? "model",
-      device: "wasm",
+      model_file_name: m.model.file,
+      device,
       progress_callback,
     }),
   ]);
@@ -106,15 +145,16 @@ async function load(base: string) {
     throw new Error(`data do not match: ${passages.length} passages, ${vectors.length} numbers for ${m.count} × ${m.dims}`);
   tokenizer = tok;
   model = mod;
+  // the first run on WebGPU compiles its shaders: do it now, not on the first question
   post({ type: "status", text: "Warming up…" });
-  await embed(m.query_prompt + "warm-up");
+  await embed(m.query_prefix + "warm-up");
   post({ type: "ready", ms: performance.now() - t0, passages: passages.length });
 }
 
 async function search({ id, query, k }: Extract<ToWorker, { type: "search" }>) {
   if (!meta) throw new Error("Not loaded");
   const t0 = performance.now();
-  const q = await embed(meta.query_prompt + query);
+  const q = await embed(meta.query_prefix + query);
   const t1 = performance.now();
   const { count: N, dims: D } = meta;
   const scores = new Float32Array(N);
@@ -133,7 +173,7 @@ async function search({ id, query, k }: Extract<ToWorker, { type: "search" }>) {
 
 self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
   try {
-    if (data.type === "load") await load(data.base);
+    if (data.type === "load") await load(data.base, data.key, data.device);
     else await search(data);
   } catch (err) {
     post({ type: "error", id: data.type === "search" ? data.id : undefined, message: (err as Error).message });

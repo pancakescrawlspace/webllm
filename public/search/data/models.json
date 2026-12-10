@@ -1,0 +1,83 @@
+[
+ {
+  "key": "embeddinggemma",
+  "label": "EmbeddingGemma 300M",
+  "about": "Google; 308M weights, 768 numbers per text; the best of demo 18's three",
+  "repo": "onnx-community/embeddinggemma-300m-ONNX",
+  "revision": "5090578d9565bb06545b4552f76e6bc2c93e4a66",
+  "onnx_files": [
+   "onnx/model_no_gather_q4.onnx",
+   "onnx/model_no_gather_q4.onnx_data"
+  ],
+  "download_bytes": 240891062,
+  "dims": 768,
+  "devices": [
+   "webgpu",
+   "wasm"
+  ],
+  "devices_note": "",
+  "licence": "Gemma Terms of Use",
+  "licence_url": "https://ai.google.dev/gemma/terms",
+  "card_url": "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX",
+  "scores": {
+   "hit1": 12,
+   "hit5": 16,
+   "hit10": 19,
+   "n": 22,
+   "mrr": 0.6373
+  }
+ },
+ {
+  "key": "nomic",
+  "label": "nomic-embed-text v1.5",
+  "about": "Nomic AI; 137M weights, 768 numbers per text; on WebAssembly only",
+  "repo": "nomic-ai/nomic-embed-text-v1.5",
+  "revision": "e9b6763023c676ca8431644204f50c2b100d9aab",
+  "onnx_files": [
+   "onnx/model_quantized.onnx"
+  ],
+  "download_bytes": 162262488,
+  "dims": 768,
+  "devices": [
+   "wasm"
+  ],
+  "devices_note": "Its 8-bit file also rounds the numbers passed between layers to integers; on WebGPU, tiny differences in the arithmetic then change some of that rounding, and its results differ (13 of the 22 test questions got another top 10), so it runs on the CPU here.",
+  "licence": "Apache 2.0",
+  "licence_url": "https://www.apache.org/licenses/LICENSE-2.0",
+  "card_url": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5",
+  "scores": {
+   "hit1": 9,
+   "hit5": 15,
+   "hit10": 16,
+   "n": 22,
+   "mrr": 0.5102
+  }
+ },
+ {
+  "key": "arctic-xs",
+  "label": "Snowflake Arctic Embed XS",
+  "about": "Snowflake; 22M weights, 384 numbers per text; small and fast",
+  "repo": "Snowflake/snowflake-arctic-embed-xs",
+  "revision": "d8c86521100d3556476a063fc2342036d45c106f",
+  "onnx_files": [
+   "onnx/model.onnx"
+  ],
+  "download_bytes": 106253257,
+  "dims": 384,
+  "devices": [
+   "webgpu",
+   "wasm"
+  ],
+  "devices_note": "",
+  "licence": "Apache 2.0",
+  "licence_url": "https://www.apache.org/licenses/LICENSE-2.0",
+  "card_url": "https://huggingface.co/Snowflake/snowflake-arctic-embed-xs",
+  "scores": {
+   "hit1": 7,
+   "hit5": 12,
+   "hit10": 13,
+   "n": 22,
+   "mrr": 0.4329
+  }
+ }
+]

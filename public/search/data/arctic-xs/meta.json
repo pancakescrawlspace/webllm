@@ -1,0 +1,27 @@
+{
+ "key": "arctic-xs",
+ "label": "Snowflake Arctic Embed XS",
+ "model": {
+  "repo": "Snowflake/snowflake-arctic-embed-xs",
+  "revision": "d8c86521100d3556476a063fc2342036d45c106f",
+  "file": "model",
+  "dtype": "fp32"
+ },
+ "pooling": "cls",
+ "query_prefix": "Represent this sentence for searching relevant passages: ",
+ "doc_template": "{label}\n{text}",
+ "runtime": "onnxruntime-web 1.31.0-dev.20260914-8d85527a0, WebAssembly",
+ "count": 5924,
+ "dims": 384,
+ "docs_sha256": "54ed0ded3c1fb308cbe2544f6fac859965b0dfa99493f6657a821c42da6ae528",
+ "spec": {
+  "repo": "Snowflake/snowflake-arctic-embed-xs",
+  "revision": "d8c86521100d3556476a063fc2342036d45c106f",
+  "file": "model",
+  "dtype": "fp32",
+  "pooling": "cls",
+  "query_prefix": "Represent this sentence for searching relevant passages: ",
+  "doc_template": "{label}\n{text}"
+ },
+ "vectors": "vectors.f32: count x dims float32, little-endian, each of length 1, in the order of ../passages.json"
+}
