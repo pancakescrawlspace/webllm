@@ -12,7 +12,7 @@ npm run build    # static multi-page site in dist/
 ```
 
 **Requirements:** a WebGPU-capable browser, such as recent Chrome or Edge, Safari 26+, or Firefox 141+ on
-Windows (the LLM inspector runs on the CPU and needs no WebGPU). The dev tooling uses Vite 8 and TypeScript on Node 24 LTS (`.nvmrc`).
+Windows (the LLM inspector and the Mommsen search run on the CPU and need no WebGPU). The dev tooling uses Vite 8 and TypeScript on Node 24 LTS (`.nvmrc`).
 
 Every demo downloads its weights once. They are cached in the browser (Cache Storage), so later loads take
 seconds. `src/style.css` holds the shared light/dark styling; each demo lives in its own folder.
@@ -181,10 +181,55 @@ browser.
 | `public/inspector/engine/tokenizer.js` | Byte-level BPE and the chat template |
 | `public/inspector/engine/safetensors.js` | Reads a `.safetensors` header; bfloat16 to float32 |
 
+## Demo 5: Searching Mommsen's History of Rome (`/search/`)
+
+Ask a question in your own words and get the passages of Theodor Mommsen's *History of Rome* (W. P.
+Dickson's English translation, 865,000 words in 5,924 passages) that answer it best, found by meaning
+rather than by matching words. [EmbeddingGemma 300M](https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX)
+(Google, Gemma Terms of Use) runs in the page through Transformers.js and turns the question into a vector
+of 768 numbers; the worker compares it with the passages' vectors (cosine similarity) and shows the 10
+closest. The question never leaves the page. Search only: it does not write answers.
+
+The passages' vectors were computed in advance, with the same model file and the same ONNX Runtime
+version on WebAssembly, so that they and the page's question vectors come from the same arithmetic: the
+native runtime's vectors differ slightly (cosine about 0.997), enough to reorder close passages. They
+are served by the site itself: `public/search/data/` holds `vectors.f32` (5,924 × 768 32-bit floats,
+18 MB), `passages.json` (6 MB) and `meta.json` (the model's repository, revision and file, and the
+prompt that goes before a question). They are made by a separate preparation project, which also
+scores the search on 22 test questions with known answers; don't edit them here.
+
+**One model, one backend.** The 4-bit version without block-quantized gather
+(`onnx/model_no_gather_q4.onnx`, 195 MB, plus a 21 MB tokenizer), on WebAssembly with 4 threads. The plain
+4-bit file does not load on WebAssembly (onnxruntime-web has no `GatherBlockQuantized`); this one reads
+a token's row of the vocabulary table by multiplying a one-hot vector with the whole table, which makes it
+slower, but a question still takes a fraction of a second.
+
+**Measured (M3 Max):** the first load (241 MB) took 11.3 s in Chrome, later loads 3-4 s from the cache. A
+question takes 0.24 s to embed with the same runtime in Node (WebAssembly, 4 threads). In Chrome it was
+measured only with the window behind another app: 1.3-3.4 s (macOS then runs the tab on the efficiency
+cores; see Demo 4). Comparing the question with the 5,924 vectors takes tens of milliseconds.
+
+**Scores** on 22 test questions about the book: a passage that answers the question comes first for 12
+and is among the first ten for 19 (the original model in PyTorch: 11 and 18). For all 22, the page
+returns the same 10 passages with the same scores as the preparation did.
+
+| File | Purpose |
+|---|---|
+| `search/index.html` | Page shell, with the credits for the text and the model |
+| `src/search/main.ts` | UI: loading, examples, search, results |
+| `src/search/worker.ts` | Web Worker: downloads the data and the model, embeds the question, ranks the passages |
+| `src/search/protocol.ts` | Message types between page and worker |
+| `public/search/data/` | The passages and their vectors (made elsewhere; see above) |
+
+The text is in the public domain; it comes from [Project Gutenberg](https://www.gutenberg.org/ebooks/10706),
+whose licence asks that a republished text carry no reference to Project Gutenberg, and allows crediting
+it as the source: the passages contain none, and the page credits it in its footer.
+
 ## Publishing on GitHub Pages
 
 The site is static: `npm run build` writes it to `dist/`, and every page downloads its model
-from Hugging Face in the visitor's browser (allowed from any site), so no server is needed.
+from Hugging Face in the visitor's browser (allowed from any site), so no server is needed. (The
+Mommsen search also loads 24 MB of data from the site itself.)
 `.github/workflows/deploy.yml` builds and publishes it on every push to `main`; switch it on once
 under the repository's Settings → Pages → Source: GitHub Actions. The site then appears at
 `https://<account>.github.io/<repository>/`; `base: "./"` in `vite.config.ts` makes it work

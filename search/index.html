@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- Cross-origin isolation on hosts that cannot send COOP/COEP headers (GitHub Pages), so that
+         WebAssembly can use several threads: see README, "Publishing on GitHub Pages". -->
+    <script src="../coi-serviceworker.js"></script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Search Mommsen's History of Rome</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="back" href="../">← All demos</a>
+        <h1>Search Mommsen's History of Rome</h1>
+        <p class="sub">Ask a question in your own words: the passages of the book that answer it best are found by
+          meaning, not by matching words. An embedding model (EmbeddingGemma) runs in this page and turns your question into a
+          vector, which is compared with the vectors of all 5,924 passages. Nothing you type leaves your computer.</p>
+      </header>
+
+      <section class="controls">
+        <button id="load">Load the model and the passages (about 240 MB, once)</button>
+        <button id="cancel" type="button" class="secondary" hidden>Cancel</button>
+      </section>
+      <div id="progress" hidden>
+        <div class="track"><div id="progress-bar"></div></div>
+        <p id="progress-text" class="note"></p>
+      </div>
+
+      <section class="controls">
+        <input id="query" type="search" placeholder="e.g. Why did the Gracchi fail?" aria-label="Question" />
+        <button id="search">Search</button>
+      </section>
+      <div id="examples" aria-label="Example questions"></div>
+      <p id="stats" class="note"></p>
+      <section id="results" aria-live="polite"></section>
+
+      <footer class="about">
+        <p><b>The text:</b> Theodor Mommsen, <i>The History of Rome</i>, translated by William Purdie Dickson (1862–1866),
+          in the public domain; from <a href="https://www.gutenberg.org/ebooks/10706">Project Gutenberg</a>, split into
+          5,924 passages: a paragraph each, long paragraphs cut in parts.</p>
+        <p><b>The model:</b> <a href="https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX">EmbeddingGemma 300M</a>
+          (Google; ONNX version with 4-bit weights), downloaded from Hugging Face and run in the browser with Transformers.js;
+          used under the <a href="https://ai.google.dev/gemma/terms">Gemma Terms of Use</a>. The passages' vectors were
+          computed in advance with the same model. On 22 test questions it ranks a passage that answers the question first
+          for 12, and among the first ten for 19 (the original model, in PyTorch: 11 and 18). Search only: it does not write answers.</p>
+      </footer>
+    </main>
+    <script type="module" src="/src/search/main.ts"></script>
+  </body>
+</html>

@@ -14,6 +14,7 @@ export default defineConfig({
         chat: resolve(import.meta.dirname, "chat/index.html"),
         whisper: resolve(import.meta.dirname, "whisper/index.html"),
         depth: resolve(import.meta.dirname, "depth/index.html"),
+        search: resolve(import.meta.dirname, "search/index.html"),
       },
     },
   },

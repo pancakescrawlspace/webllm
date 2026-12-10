@@ -1,0 +1,25 @@
+#query {
+  flex: 1;
+  min-width: 0;
+  padding: 10px;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+#examples { display: flex; flex-wrap: wrap; gap: 6px; }
+button.example { padding: 4px 10px; font-size: 0.85rem; white-space: normal; text-align: left; }
+
+#results { display: flex; flex-direction: column; gap: 10px; }
+.hit { padding: 12px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+.where { display: flex; gap: 10px; align-items: baseline; font-size: 0.85rem; color: var(--muted); }
+.rank { font-weight: 600; color: var(--text); min-width: 1.2em; }
+.label { flex: 1; }
+.score { font-family: ui-monospace, monospace; }
+.hit .text { margin: 6px 0 0; line-height: 1.55; }
+button.more { margin-top: 6px; padding: 3px 10px; font-size: 0.8rem; }
+
+.about { font-size: 0.85rem; color: var(--muted); line-height: 1.5; border-top: 1px solid var(--border); padding-top: 10px; margin-top: auto; }
+.about p { margin: 0 0 6px; }
+.about a { color: inherit; }
