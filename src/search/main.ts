@@ -180,6 +180,7 @@ function renderHit(h: Hit): HTMLElement {
   read.type = "button";
   read.className = "secondary read";
   read.hidden = !readOK;
+  read.textContent = readLabel(h.id);
   read.onclick = () => void readHit(h);
   head.append(rank, label, score, read);
   const text = document.createElement("p");
@@ -208,7 +209,6 @@ function renderHit(h: Hit): HTMLElement {
     show();
     art.append(more);
   }
-  showReadButtons();
   return art;
 }
 
@@ -220,11 +220,13 @@ let readOK = false; // WebGPU with 16-bit floats, and a voice
 let modelReady = false;
 let asked: Hit | null = null; // the passage waiting for the download to be agreed to
 
+const readLabel = (id: string | undefined) => (reader.reading === id ? "■ Stop reading" : "▶ Read aloud");
+
 function showReadButtons() {
   for (const b of results.querySelectorAll<HTMLButtonElement>("button.read")) {
     const id = b.closest<HTMLElement>(".hit")!.dataset.id;
     b.hidden = !readOK;
-    b.textContent = reader.reading === id ? "■ Stop reading" : "▶ Read aloud";
+    b.textContent = readLabel(id);
   }
 }
 

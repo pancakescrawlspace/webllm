@@ -57,6 +57,8 @@ h1 { font-size: 1.5rem; margin: 0 0 4px; }
 #gpu-info[data-state="warn"] { color: var(--warn); }
 
 .controls { display: flex; gap: 8px; }
+/* the hidden attribute hides an element even if a rule above gives it a display */
+[hidden] { display: none !important; }
 select, textarea, button { font: inherit; color: inherit; }
 select {
   flex: 1;
