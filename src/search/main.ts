@@ -170,15 +170,23 @@ function renderHit(h: Hit): HTMLElement {
     text.textContent = h.text;
   } else {
     const cut = h.text.lastIndexOf(" ", SHORT);
-    text.textContent = h.text.slice(0, cut > 0 ? cut : SHORT) + " …";
+    const short = h.text.slice(0, cut > 0 ? cut : SHORT) + " …";
     const more = document.createElement("button");
     more.type = "button";
     more.className = "secondary more";
-    more.textContent = "Show the whole passage";
-    more.onclick = () => {
-      text.textContent = h.text;
-      more.remove();
+    let whole = false;
+    const show = () => {
+      text.textContent = whole ? h.text : short;
+      more.textContent = whole ? "Show less" : "Show the whole passage";
+      more.setAttribute("aria-expanded", String(whole));
     };
+    more.onclick = () => {
+      whole = !whole;
+      show();
+      // collapsing a long passage read to its end can leave the result above the window
+      if (!whole && art.getBoundingClientRect().top < 0) art.scrollIntoView({ block: "start" });
+    };
+    show();
     art.append(more);
   }
   return art;
