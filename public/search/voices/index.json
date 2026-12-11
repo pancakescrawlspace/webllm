@@ -1,0 +1,5 @@
+[
+ { "key": "narrator-male", "label": "Male narrator", "file": "narrator-male.voice.json" },
+ { "key": "narrator-male-deep", "label": "Male narrator, deeper voice", "file": "narrator-male-deep.voice.json" },
+ { "key": "narrator-female", "label": "Female narrator", "file": "narrator-female.voice.json" }
+]

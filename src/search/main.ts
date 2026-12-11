@@ -1,4 +1,5 @@
 import type { CorpusInfo, Device, FromWorker, Hit, ModelInfo, ToWorker } from "./protocol";
+import { Reader, loadVoices, type VoiceInfo } from "./tts/reader";
 import "../style.css";
 import "./search.css";
 
@@ -26,6 +27,18 @@ const results = $("#results");
 const stats = $("#stats");
 const credit = $("#corpus-credit");
 const credits = $("#model-credits");
+const readControls = $("#read-controls");
+const voiceSelect = $<HTMLSelectElement>("#voice");
+const readPanel = $("#read-panel");
+const readText = $("#read-text");
+const readProgress = $("#read-progress");
+const readBar = $<HTMLDivElement>("#read-bar");
+const readAsk = $("#read-ask");
+const readGo = $<HTMLButtonElement>("#read-go");
+const readNo = $<HTMLButtonElement>("#read-no");
+const readCancel = $<HTMLButtonElement>("#read-cancel");
+const voiceCredit = $("#voice-credit");
+const VOICE_STORE = "mommsen-search-voice"; // localStorage: the voice chosen last
 
 let corpora: CorpusInfo[] = [];
 let gpuOK = false; // WebGPU in this browser
@@ -143,6 +156,7 @@ function showResults(id: number, hits: Hit[], embedMs: number, compareMs: number
   const c = corpora.find((x) => x.key === ck)!;
   const m = c.models.find((x) => x.key === mk)!;
   stats.textContent = `The ${K} closest passages of ${c.label} by ${m.label} on ${backendName(device as Device)}: the question embedded in ${embedMs.toFixed(0)} ms, compared with every passage in ${compareMs.toFixed(0)} ms.`;
+  reader.stop();
   results.replaceChildren(...hits.map(renderHit));
 }
 
@@ -162,7 +176,12 @@ function renderHit(h: Hit): HTMLElement {
   score.className = "score";
   score.title = "cosine similarity between the question's vector and the passage's";
   score.textContent = h.score.toFixed(3);
-  head.append(rank, label, score);
+  const read = document.createElement("button");
+  read.type = "button";
+  read.className = "secondary read";
+  read.hidden = !readOK;
+  read.onclick = () => void readHit(h);
+  head.append(rank, label, score, read);
   const text = document.createElement("p");
   text.className = "text";
   art.append(head, text);
@@ -189,7 +208,102 @@ function renderHit(h: Hit): HTMLElement {
     show();
     art.append(more);
   }
+  showReadButtons();
   return art;
+}
+
+// ---- reading aloud ---------------------------------------------------------------------------------
+
+const reader = new Reader();
+let voices: VoiceInfo[] = [];
+let readOK = false; // WebGPU with 16-bit floats, and a voice
+let modelReady = false;
+let asked: Hit | null = null; // the passage waiting for the download to be agreed to
+
+function showReadButtons() {
+  for (const b of results.querySelectorAll<HTMLButtonElement>("button.read")) {
+    const id = b.closest<HTMLElement>(".hit")!.dataset.id;
+    b.hidden = !readOK;
+    b.textContent = reader.reading === id ? "■ Stop reading" : "▶ Read aloud";
+  }
+}
+
+reader.onState = ({ error }) => {
+  showReadButtons();
+  if (error) {
+    readPanel.hidden = false;
+    readText.textContent = `Could not read: ${error}`;
+  }
+};
+reader.onProgress = (loaded, total, text) => {
+  readProgress.hidden = false;
+  readBar.style.width = `${((100 * loaded) / total).toFixed(1)}%`;
+  readText.textContent = text.startsWith("Downloading") ? `${text}: ${mb(loaded)} of ${mb(total)}` : text;
+};
+
+async function readHit(h: Hit) {
+  if (reader.reading === h.id) return reader.stop();
+  reader.unlock(); // on the click: browsers allow sound after one
+  if (!modelReady && !(await reader.isStored())) {
+    asked = h;
+    readPanel.hidden = false;
+    readAsk.hidden = false;
+    readProgress.hidden = true;
+    readText.textContent = `Reading aloud needs a voice model of ${mb(1327e6)}, downloaded once from Hugging Face and kept in this browser; it runs on your GPU, and nothing you read leaves your computer.`;
+    return;
+  }
+  await startReading(h);
+}
+
+async function startReading(h: Hit) {
+  const v = voices.find((x) => x.key === voiceSelect.value) ?? voices[0];
+  readAsk.hidden = true;
+  if (!modelReady) {
+    readPanel.hidden = false;
+    readCancel.hidden = false;
+    readText.textContent = "Loading the voice model…";
+  }
+  try {
+    await reader.read(h.id, h.text, v.voice);
+    modelReady = true;
+    readPanel.hidden = true;
+  } catch (err) {
+    const message = (err as Error).message;
+    readProgress.hidden = true;
+    readText.textContent = message === "cancelled"
+      ? "Cancelled. What was downloaded stays in the browser, so the next time continues from there."
+      : `Could not load the voice model: ${message}`;
+  } finally {
+    readCancel.hidden = true;
+    showReadButtons();
+  }
+}
+
+readGo.onclick = () => {
+  reader.unlock();
+  if (asked) void startReading(asked);
+  asked = null;
+};
+readNo.onclick = () => {
+  asked = null;
+  readPanel.hidden = true;
+};
+readCancel.onclick = () => reader.cancelLoad();
+voiceSelect.onchange = () => localStorage.setItem(VOICE_STORE, voiceSelect.value);
+
+async function initReading() {
+  const gpu = (navigator as Navigator & { gpu?: GPU }).gpu;
+  const adapter = gpu ? await gpu.requestAdapter().catch(() => null) : null;
+  if (!adapter?.features.has("shader-f16")) return; // the engine computes in 16-bit floats
+  voices = await loadVoices(new URL("./", location.href).href);
+  if (!voices.length) return;
+  voiceSelect.replaceChildren(...voices.map((v) => new Option(v.label, v.key)));
+  const saved = localStorage.getItem(VOICE_STORE);
+  if (saved && voices.some((v) => v.key === saved)) voiceSelect.value = saved;
+  readOK = true;
+  readControls.hidden = false;
+  voiceCredit.hidden = false;
+  showReadButtons();
 }
 
 // ---- controls --------------------------------------------------------------------------------------
@@ -260,6 +374,7 @@ function showCorpus(model?: string) {
 function onSelectionChange(e: Event) {
   if (e.target === corpusSelect) {
     showCorpus();
+    reader.stop();
     results.replaceChildren();
   }
   if (e.target === deviceSelect) preferred = selectedDevice();
@@ -316,3 +431,6 @@ queryInput.onkeydown = (e) => {
 init().catch((err) => {
   stats.textContent = `Could not start: ${(err as Error).message}`;
 });
+initReading().catch((err) => console.warn("reading aloud unavailable:", err));
+// for the tests (?test): the reader, with each sentence's audio and timings
+if (new URLSearchParams(location.search).has("test")) Object.assign(window, { searchTest: { reader, voices: () => voices } });

@@ -1,3 +1,6 @@
 node_modules
 dist
 .cache
+
+# local settings: SEARCH_VOICES (the search page's local voices, see vite.config.ts)
+*.local

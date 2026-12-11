@@ -46,6 +46,19 @@
       </section>
       <div id="examples" aria-label="Example questions"></div>
       <p id="stats" class="note"></p>
+      <section id="read-controls" class="controls" hidden>
+        <label for="voice" class="note">Read passages aloud in</label>
+        <select id="voice"></select>
+      </section>
+      <div id="read-panel" hidden>
+        <p id="read-text" class="note"></p>
+        <div id="read-progress" class="track" hidden><div id="read-bar"></div></div>
+        <section id="read-ask" class="controls" hidden>
+          <button id="read-go" type="button">Download and read</button>
+          <button id="read-no" type="button" class="secondary">Not now</button>
+        </section>
+        <button id="read-cancel" type="button" class="secondary" hidden>Cancel</button>
+      </div>
       <section id="results" aria-live="polite"></section>
 
       <footer class="about">
@@ -55,6 +68,15 @@
           test questions about each collection: how often a passage that answers the question came first, and how often
           it was in the top 10. Search only: they do not write answers.</p>
         <ul id="model-credits"></ul>
+        <p id="voice-credit" hidden><b>Reading aloud</b>: <a href="https://huggingface.co/k2-fsa/OmniVoice">OmniVoice</a>
+          (Xiaomi, k2-fsa; weights <a href="https://huggingface.co/k2-fsa/OmniVoice#license">CC BY-NC</a>, non-commercial)
+          on <a href="https://github.com/Magkino/vocoloco_tts">VocoLoco</a>'s WebGPU engine (Apache 2.0), with the weights
+          converted for it in <a href="https://huggingface.co/Gigsu/vocoloco-onnx">Gigsu/vocoloco-onnx</a>; downloaded once
+          (1.3 GB) and run in the browser. The audio codec is Boson AI's Higgs Audio v2 tokenizer (Boson Higgs Audio 2
+          Community License). Built with Higgs Materials licensed from Boson AI USA, Inc., Copyright Boson AI USA, Inc.,
+          All Rights Reserved and Meta Llama 3 licensed under the Meta Llama 3 Community License, Copyright Meta
+          Platforms, Inc., All Rights Reserved. The narrators are voices the model invented from a description alone
+          (“male” or “female” and a pitch): they imitate no one.</p>
       </footer>
     </main>
     <script type="module" src="/src/search/main.ts"></script>

@@ -235,13 +235,48 @@ cores, see Demo 4); by nomic in 33-37 ms; by Arctic in 10 ms on WebGPU and 5 ms 
 small model gains nothing from the graphics chip. Comparing with all passages: 6-53 ms for Mommsen, 50-96
 ms for the Fathers. The first load of EmbeddingGemma (241 MB then) took 11.3 s; from the cache 0.2-4 s.
 
+**Reading passages aloud.** Each result has a "Read aloud" button, where the browser has WebGPU with 16-bit
+floats (`shader-f16`). The speech is made in the page by [OmniVoice](https://huggingface.co/k2-fsa/OmniVoice)
+(Xiaomi, k2-fsa; 0.6B; weights CC BY-NC, non-commercial) on [VocoLoco](https://github.com/Magkino/vocoloco_tts)'s
+WebGPU engine (npm `@vocoloco/engine` 0.1.0, Apache 2.0), from the weights in
+[Gigsu/vocoloco-onnx](https://huggingface.co/Gigsu/vocoloco-onnx) at a fixed revision: 1.33 GB, downloaded
+once after the page asks, into the browser's private file system (OPFS) in 32 MB parts over six
+connections, so that an interrupted download continues where it stopped.
+
+- **The voice** is a pair: the audio tokens of a short recording (8 codebooks, 25 positions a second) and the
+  exact text they say. The model reads `[style | that text, then the new sentence | those tokens | the new
+  speech, masked]` and fills in the masked part in 16 steps (OmniVoice's default is 32; 16 was as good in
+  tests, at half the time); an audio decoder turns the tokens into 24 kHz sound. The site's voices, the
+  narrators in `public/search/voices/` (listed in `index.json`), imitate no one: OmniVoice made each one up
+  from a description alone ("male" or "female", and a pitch), with no recording, and its tokens and the
+  sentence they say are kept as the voice. There are three: male (median pitch 169 Hz), male with a deeper
+  voice (151 Hz) and female (214 Hz).
+- **A passage** is cut into pieces: sentences, long ones at a comma or semicolon (at most about 14 seconds of
+  speech each, by the voice's own pace), the first one short so that the sound starts sooner, and numbers
+  written out as words (the model misread digits). Each piece is made while the ones before it play; Stop
+  ends the sound and the piece being made, after its current step.
+- **Local voices** (the dev server only): a voice made from a real person's recording is as good as the
+  recording for cloning that voice, so it must not be published. `SEARCH_VOICES` in `.env.local` (not in
+  git) lists voice files on this computer, comma separated; `npm run dev` then offers them on the search
+  page, served to this computer only. No build contains them. A voice file is JSON: `label`, `text`, `T`
+  and `codes`, the `[8][T]` tokens as little-endian 16-bit integers in base64.
+- **Speed and words** (M3 Max, Chrome 158, nothing else on the GPU; a Mommsen passage of 6 pieces, 61 s of
+  speech): each narrator made it 5.4-5.8 times faster than it plays, every piece ready before its turn. With
+  the model already stored, the first passage on a page starts to sound 2 s after the click (0.8 s to load
+  the model from storage, 1.2 s for the first piece), later passages after 1.1 s. A speech recogniser
+  (Parakeet TDT 0.6B v3) heard 98-99% of the words as written; the misses were names ("Rediculus" as
+  "ridiculous"). The first download and load took about 4 minutes here.
+
 | File | Purpose |
 |---|---|
 | `search/index.html` | Page shell, with the credits for the texts and the models |
-| `src/search/main.ts` | UI: collection, model and backend, loading, examples, search, results |
+| `src/search/main.ts` | UI: collection, model and backend, loading, examples, search, results, reading aloud |
 | `src/search/worker.ts` | Web Worker: downloads the vectors and the model, embeds the question (pooling as in the preparation), ranks the passages, fetches their text |
 | `src/search/protocol.ts` | Message types between page and worker; the collection and model entries |
+| `src/search/tts/reader.ts` | Reading aloud on the page: the voices, a passage cut into pieces, the queue, playback |
+| `src/search/tts/worker.ts`, `generate.ts`, `files.ts` | Its worker: the model's files (download, OPFS), the engine, one piece of speech |
 | `public/search/data/` | The collections' passages and each model's vectors (made elsewhere; see above) |
+| `public/search/voices/` | The site's voices for reading aloud, the narrators, and their list `index.json` (made elsewhere) |
 
 Both texts are in the public domain. Project Gutenberg's licence asks that a republished text carry no
 reference to Project Gutenberg, and allows crediting it as the source: Mommsen's passages contain none,

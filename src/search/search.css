@@ -27,3 +27,9 @@ select.narrow { flex: 0 0 auto; }
 #model-info, #corpus-info { margin-top: -4px; }
 .about ul { margin: 0 0 6px; padding-left: 18px; }
 .about li { margin: 2px 0; }
+
+button.read { padding: 2px 10px; font-size: 0.8rem; flex: 0 0 auto; }
+#read-controls label { margin: 0; align-self: center; }
+#read-panel { display: flex; flex-direction: column; gap: 6px; }
+#read-panel p { margin: 0; }
+#read-bar { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
