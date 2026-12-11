@@ -12,7 +12,7 @@ npm run build    # static multi-page site in dist/
 ```
 
 **Requirements:** a WebGPU-capable browser, such as recent Chrome or Edge, Safari 26+, or Firefox 141+ on
-Windows (the LLM inspector runs on the CPU and needs no WebGPU; the Mommsen search uses WebGPU when there is one). The dev tooling uses Vite 8 and TypeScript on Node 24 LTS (`.nvmrc`).
+Windows (the LLM inspector runs on the CPU and needs no WebGPU; the search page uses WebGPU when there is one). The dev tooling uses Vite 8 and TypeScript on Node 24 LTS (`.nvmrc`).
 
 Every demo downloads its weights once. They are cached in the browser (Cache Storage), so later loads take
 seconds. `src/style.css` holds the shared light/dark styling; each demo lives in its own folder.
@@ -181,64 +181,79 @@ browser.
 | `public/inspector/engine/tokenizer.js` | Byte-level BPE and the chat template |
 | `public/inspector/engine/safetensors.js` | Reads a `.safetensors` header; bfloat16 to float32 |
 
-## Demo 5: Searching Mommsen's History of Rome (`/search/`)
+## Demo 5: Searching Mommsen and the Church Fathers (`/search/`)
 
-Ask a question in your own words and get the passages of Theodor Mommsen's *History of Rome* (W. P.
-Dickson's English translation, 865,000 words in 5,924 passages) that answer it best, found by meaning
-rather than by matching words. An embedding model runs in the page through Transformers.js and turns the
-question into a vector; the worker compares it with the passages' vectors (cosine similarity) and shows the
-10 closest. The question never leaves the page. Search only: it does not write answers.
+Ask a question in your own words and get the passages that answer it best, found by meaning rather than by
+matching words, in one of two collections:
+
+- **Mommsen**: Theodor Mommsen's *History of Rome* in W. P. Dickson's English translation, 865,000 words
+  in 5,924 passages, from [Project Gutenberg](https://www.gutenberg.org/ebooks/10706).
+- **The Church Fathers**: *A Select Library of the Nicene and Post-Nicene Fathers*, edited by Philip
+  Schaff and Henry Wace (1886-1900), series 1 and 2, 28 volumes, 11.7 million words in 59,646 passages,
+  from the edition of the [Christian Classics Ethereal Library](https://ccel.org/fathers): the
+  translations and the editors' introductions as plain text, without the footnotes.
+
+An embedding model runs in the page through Transformers.js and turns the question into a vector; the
+worker compares it with the passages' vectors (cosine similarity) and shows the 10 closest. The question
+never leaves the page. Search only: it does not write answers.
 
 **Three models, two backends.** Each model on WebGPU or on the CPU (WebAssembly, 4 threads); the page
-remembers the choice and loads a model by itself when it is in the browser's cache.
+remembers the collection, model and backend, and loads a model by itself when it is in the browser's cache.
 
-| Model | File | Download | Backends | Test questions: answer first / in top 10 |
+| Model | File | Download: Mommsen; Fathers | Backends | Test questions, answer first / in top 10: Mommsen; Fathers |
 |---|---|---|---|---|
-| [EmbeddingGemma 300M](https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX) (Gemma Terms of Use) | 4-bit, without block-quantized gather | 241 MB | WebGPU, WASM | 12 / 19 of 22 |
-| [nomic-embed-text v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5) (Apache 2.0) | 8-bit | 162 MB | WASM only | 9 / 16 |
-| [Snowflake Arctic Embed XS](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs) (Apache 2.0) | 32-bit | 106 MB | WebGPU, WASM | 7 / 13 |
+| [EmbeddingGemma 300M](https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX) (Gemma Terms of Use) | 4-bit, without block-quantized gather | 221; 263 MB | WebGPU, WASM | 12 / 19; 17 / 22 of 22 |
+| [nomic-embed-text v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5) (Apache 2.0) | 8-bit | 143; 184 MB | WASM only | 9 / 16; 12 / 19 |
+| [Snowflake Arctic Embed XS](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs) (Apache 2.0) | 32-bit | 93; 114 MB | WebGPU, WASM | 7 / 14; 9 / 17 |
 
-Downloads include the model's passage vectors and the passages from this site. EmbeddingGemma's plain
-4-bit file does not load on WebAssembly (onnxruntime-web has no `GatherBlockQuantized`); the variant used
-reads the vocabulary table by a one-hot multiplication, slower but fine. nomic's 8-bit file rounds the
-activations to integers in every layer, so on WebGPU tiny differences in arithmetic grow and its results
-differ (13 of the 22 test questions got another top 10); its 4-bit file agrees across backends but ranks
-worse (first for only 4 of 22), so nomic runs on WebAssembly only.
+Downloads include the model and the collection's passage vectors from this site; the passages' text comes
+from the site as a result needs it. EmbeddingGemma's plain 4-bit file does not load on WebAssembly
+(onnxruntime-web has no `GatherBlockQuantized`); the variant used reads the vocabulary table by a one-hot
+multiplication, slower but fine. Its ONNX files handle at most 1,024 tokens, so longer passages are cut
+there, in the preparation as on the page. nomic's 8-bit file rounds the activations to integers in every
+layer, so on WebGPU tiny differences in arithmetic grow and its results differ (13 of Mommsen's 22 test
+questions got another top 10); its 4-bit file agrees across backends but ranks worse (first for only 4 of
+22), so nomic runs on WebAssembly only.
 
-**The passages' vectors** were computed in advance, per model, with the same model file and the same ONNX
-Runtime version on WebAssembly, so that they and the page's question vectors come from the same
-arithmetic: the native runtime's vectors differ slightly (cosine about 0.997), enough to reorder close
-passages. WebGPU agrees with WebAssembly for the files with float activations. Checked in Chrome: for every
-model on every backend offered, all 22 test questions give the same 10 passages with the same scores as
-the preparation. They are served by the site itself: `public/search/data/` holds `passages.json` (6 MB),
-`models.json` (the list the page offers) and per model `meta.json` (repository, revision, file, pooling,
-the prefix before a question) and `vectors.f32` (5,924 × 768 or 384 32-bit floats). They are made by a
-separate preparation project, which also scores each model on 22 test questions with known answers;
-don't edit them here.
+**The passages' vectors** were computed in advance, per collection and model, with the same model file
+and the same ONNX Runtime version on WebAssembly, so that they and the page's question vectors come from
+the same arithmetic: the native runtime's vectors differ slightly (cosine about 0.997), enough to reorder
+close passages. WebGPU agrees with WebAssembly for the files with float activations. Checked in Chrome:
+for both collections and every model on every backend offered, all 22 test questions give the same 10
+passages with the same scores as the preparation. The vectors are stored in 8 bits, a scale per passage
+(on Mommsen the same ranks as full precision for EmbeddingGemma, at most one question's difference for the
+others). They are served by the site itself: `public/search/data/` holds `index.json` (the collections
+and models the page offers, with their scores) and per collection `text/` (the passages in files of 256)
+and per model `meta.json` (repository, revision, file, pooling, the prefix before a question),
+`vectors.i8` and `scales.f32`. They are made by a separate preparation project, which also scores each
+model on 22 test questions per collection with known answers; don't edit them here. For the Fathers the
+answer lists were completed by pooling: every passage in the three models' top 10s was judged by one rule.
 
-**Measured (M3 Max, Chrome, the window behind another app):** a question embedded by EmbeddingGemma in
-0.1 s on WebGPU and 0.26 s on WebAssembly (another time 1.5 s: a window behind another app may run on the
-efficiency cores, see Demo 4); by nomic in 0.2 s; by Arctic in 10 ms on WebGPU and 5 ms on WebAssembly,
-where the small model gains nothing from the graphics chip. Comparing with all passages: 6-53 ms. The
-first load of EmbeddingGemma (241 MB) took 11.3 s; from the cache 0.2-4 s.
+**Measured (M3 Max, Chrome):** a question embedded by EmbeddingGemma in 66-101 ms on WebGPU and 0.24-0.26 s
+on WebAssembly (once 1.5 s with the window behind another app: such a window may run on the efficiency
+cores, see Demo 4); by nomic in 33-37 ms; by Arctic in 10 ms on WebGPU and 5 ms on WebAssembly, where the
+small model gains nothing from the graphics chip. Comparing with all passages: 6-53 ms for Mommsen, 50-96
+ms for the Fathers. The first load of EmbeddingGemma (241 MB then) took 11.3 s; from the cache 0.2-4 s.
 
 | File | Purpose |
 |---|---|
-| `search/index.html` | Page shell, with the credits for the text and the models |
-| `src/search/main.ts` | UI: model and backend, loading, examples, search, results |
-| `src/search/worker.ts` | Web Worker: downloads the data and the model, embeds the question (pooling as in the preparation), ranks the passages |
-| `src/search/protocol.ts` | Message types between page and worker; the model list's entries |
-| `public/search/data/` | The passages and each model's vectors (made elsewhere; see above) |
+| `search/index.html` | Page shell, with the credits for the texts and the models |
+| `src/search/main.ts` | UI: collection, model and backend, loading, examples, search, results |
+| `src/search/worker.ts` | Web Worker: downloads the vectors and the model, embeds the question (pooling as in the preparation), ranks the passages, fetches their text |
+| `src/search/protocol.ts` | Message types between page and worker; the collection and model entries |
+| `public/search/data/` | The collections' passages and each model's vectors (made elsewhere; see above) |
 
-The text is in the public domain; it comes from [Project Gutenberg](https://www.gutenberg.org/ebooks/10706),
-whose licence asks that a republished text carry no reference to Project Gutenberg, and allows crediting
-it as the source: the passages contain none, and the page credits it in its footer.
+Both texts are in the public domain. Project Gutenberg's licence asks that a republished text carry no
+reference to Project Gutenberg, and allows crediting it as the source: Mommsen's passages contain none,
+and the page credits it. The Fathers are published as the edition's own text, without CCEL's markup or
+additions, and the page credits CCEL's edition.
 
 ## Publishing on GitHub Pages
 
 The site is static: `npm run build` writes it to `dist/`, and every page downloads its model
 from Hugging Face in the visitor's browser (allowed from any site), so no server is needed. (The
-Mommsen search also loads its passages and vectors, 15-24 MB per model, from the site itself.)
+search page also loads its passage vectors from the site itself, 2-5 MB per model for Mommsen and
+23-46 MB for the Fathers, and the passages' text as results need it; 200 MB in all.)
 `.github/workflows/deploy.yml` builds and publishes it on every push to `main`; switch it on once
 under the repository's Settings → Pages → Source: GitHub Actions. The site then appears at
 `https://<account>.github.io/<repository>/`; `base: "./"` in `vite.config.ts` makes it work

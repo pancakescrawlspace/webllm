@@ -1,0 +1,29 @@
+{
+ "corpus": "fathers",
+ "key": "nomic",
+ "label": "nomic-embed-text v1.5",
+ "model": {
+  "repo": "nomic-ai/nomic-embed-text-v1.5",
+  "revision": "e9b6763023c676ca8431644204f50c2b100d9aab",
+  "file": "model",
+  "dtype": "q8"
+ },
+ "pooling": "mean",
+ "query_prefix": "search_query: ",
+ "doc_template": "search_document: {label}\n{text}",
+ "max_tokens": null,
+ "runtime": "onnxruntime-web 1.31.0-dev.20260914-8d85527a0, WebAssembly",
+ "count": 59646,
+ "dims": 768,
+ "docs_sha256": "c58485e8d0b156d30dd4a557a7d39286f323d0df9f498ee8c2f0261253f8e58c",
+ "spec": {
+  "repo": "nomic-ai/nomic-embed-text-v1.5",
+  "revision": "e9b6763023c676ca8431644204f50c2b100d9aab",
+  "file": "model",
+  "dtype": "q8",
+  "pooling": "mean",
+  "query_prefix": "search_query: ",
+  "doc_template": "search_document: {label}\n{text}"
+ },
+ "vectors": "vectors.i8: count x dims int8 codes; scales.f32: count float32; a passage's vector (length 1) is codes x scale; in the order of ../text/"
+}

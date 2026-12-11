@@ -24,6 +24,6 @@ button.more { margin-top: 6px; padding: 3px 10px; font-size: 0.8rem; }
 .about p { margin: 0 0 6px; }
 .about a { color: inherit; }
 select.narrow { flex: 0 0 auto; }
-#model-info { margin-top: -4px; }
+#model-info, #corpus-info { margin-top: -4px; }
 .about ul { margin: 0 0 6px; padding-left: 18px; }
 .about li { margin: 2px 0; }

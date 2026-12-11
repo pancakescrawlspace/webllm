@@ -1,10 +1,12 @@
-// Holds the passages, one model's passage vectors and that model, and answers searches: the
-// question is embedded here, in the browser, and compared with every passage's vector.
+// Holds one collection's passage vectors and one model, and answers searches: the question is
+// embedded here, in the browser, and compared with every passage's vector; the texts of the
+// passages found are fetched as needed, 256 passages a file.
 //
 // The passage vectors were computed in advance with the same model file, the same library
-// versions and the same pooling, on WebAssembly; meta.json names the model, its revision and
+// versions and the same pooling, on WebAssembly, and stored in 8 bits: a passage's vector
+// (length 1) is its int8 codes times its scale. meta.json names the model, its revision and
 // file, the pooling and the prefix a question needs. WebGPU gives practically the same vectors
-// as WebAssembly (cosine above 0.9999995 for these files), so either backend fits them.
+// as WebAssembly (cosine above 0.9999995 for the files offered on it), so either backend fits.
 import { AutoModel, AutoTokenizer, env } from "@huggingface/transformers";
 import type { Device, FromWorker, Hit, ToWorker } from "./protocol";
 
@@ -13,6 +15,7 @@ interface Meta {
   model: { repo: string; revision: string; dtype: string; file: string };
   pooling: "sentence_embedding" | "mean" | "cls";
   query_prefix: string;
+  max_tokens: number | null; // inputs are cut there (EmbeddingGemma's ONNX file takes at most 1024 tokens)
   count: number;
   dims: number;
 }
@@ -32,8 +35,11 @@ env.allowLocalModels = false;
 const post = (msg: FromWorker) => self.postMessage(msg);
 
 let meta: Meta | null = null;
-let passages: Passage[] = [];
-let vectors: Float32Array = new Float32Array(0);
+let base = "";
+let chunk = 256;
+let codes: Int8Array = new Int8Array(0);
+let scales: Float32Array = new Float32Array(0);
+const texts = new Map<number, Promise<Passage[]>>(); // text files fetched, by number
 let tokenizer: Tokenizer | null = null;
 let model: Model | null = null;
 
@@ -114,22 +120,24 @@ function pool(kind: Meta["pooling"], out: Record<string, OutTensor>, mask: { dat
 /** The text's vector, of length 1. */
 async function embed(text: string): Promise<Float32Array> {
   if (!tokenizer || !model || !meta) throw new Error("Model not loaded");
-  const inputs = await tokenizer([text], { padding: true, truncation: true });
+  const inputs = await tokenizer([text], { padding: true, truncation: true, ...(meta.max_tokens ? { max_length: meta.max_tokens } : {}) });
   const out = (await model(inputs)) as Record<string, OutTensor>;
   return pool(meta.pooling, out, inputs.attention_mask as { data: ArrayLike<bigint> });
 }
 
-async function load(base: string, key: string, device: Device) {
+async function load(collection: string, key: string, device: Device, perFile: number) {
   const t0 = performance.now();
   const dec = new TextDecoder();
+  base = collection;
+  chunk = perFile;
   meta = JSON.parse(dec.decode(await download(`${base}${key}/meta.json`, "meta.json"))) as Meta;
   const m = meta;
   const progress_callback = (p: { status: string; file?: string; loaded?: number; total?: number }) => {
     if (p.status === "progress" && p.file) report(p.file, p.loaded ?? 0, p.total ?? 0);
   };
-  const [vec, pas, tok, mod] = await Promise.all([
-    download(`${base}${key}/vectors.f32`, "vectors.f32"),
-    download(`${base}passages.json`, "passages.json"),
+  const [vec, sca, tok, mod] = await Promise.all([
+    download(`${base}${key}/vectors.i8`, "vectors.i8"),
+    download(`${base}${key}/scales.f32`, "scales.f32"),
     AutoTokenizer.from_pretrained(m.model.repo, { revision: m.model.revision, progress_callback }),
     AutoModel.from_pretrained(m.model.repo, {
       revision: m.model.revision,
@@ -139,16 +147,30 @@ async function load(base: string, key: string, device: Device) {
       progress_callback,
     }),
   ]);
-  vectors = new Float32Array(vec.buffer, vec.byteOffset, vec.byteLength / 4);
-  passages = JSON.parse(dec.decode(pas)) as Passage[];
-  if (passages.length !== m.count || vectors.length !== m.count * m.dims)
-    throw new Error(`data do not match: ${passages.length} passages, ${vectors.length} numbers for ${m.count} × ${m.dims}`);
+  codes = new Int8Array(vec.buffer, vec.byteOffset, vec.byteLength);
+  scales = new Float32Array(sca.slice().buffer);
+  if (codes.length !== m.count * m.dims || scales.length !== m.count)
+    throw new Error(`data do not match: ${codes.length} codes and ${scales.length} scales for ${m.count} × ${m.dims}`);
   tokenizer = tok;
   model = mod;
   // the first run on WebGPU compiles its shaders: do it now, not on the first question
   post({ type: "status", text: "Warming up…" });
   await embed(m.query_prefix + "warm-up");
-  post({ type: "ready", ms: performance.now() - t0, passages: passages.length });
+  post({ type: "ready", ms: performance.now() - t0, passages: m.count });
+}
+
+/** Passage i's id, label and text, from its text file (fetched once). */
+async function passage(i: number): Promise<Passage> {
+  const f = Math.floor(i / chunk);
+  if (!texts.has(f)) {
+    const p = fetch(`${base}text/${f}.json`).then((r) => {
+      if (!r.ok) throw new Error(`text file ${f}: HTTP ${r.status}`);
+      return r.json() as Promise<Passage[]>;
+    });
+    p.catch(() => texts.delete(f)); // try again next time
+    texts.set(f, p);
+  }
+  return (await texts.get(f)!)[i - f * chunk];
 }
 
 async function search({ id, query, k }: Extract<ToWorker, { type: "search" }>) {
@@ -157,23 +179,26 @@ async function search({ id, query, k }: Extract<ToWorker, { type: "search" }>) {
   const q = await embed(meta.query_prefix + query);
   const t1 = performance.now();
   const { count: N, dims: D } = meta;
+  // exactly as the preparation scores (prepare.mjs, scoreAll): change both together
   const scores = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     let s = 0;
     const o = i * D;
-    for (let j = 0; j < D; j++) s += vectors[o + j] * q[j];
-    scores[i] = s;
+    for (let j = 0; j < D; j++) s += codes[o + j] * q[j];
+    scores[i] = s * scales[i];
   }
   const top = Array.from(scores.keys())
     .sort((a, b) => scores[b] - scores[a])
     .slice(0, k);
-  const hits: Hit[] = top.map((i, r) => ({ rank: r + 1, ...passages[i], score: scores[i] }));
-  post({ type: "results", id, hits, embedMs: t1 - t0, compareMs: performance.now() - t1 });
+  const t2 = performance.now();
+  const found = await Promise.all(top.map(passage));
+  const hits: Hit[] = top.map((i, r) => ({ rank: r + 1, ...found[r], score: scores[i] }));
+  post({ type: "results", id, hits, embedMs: t1 - t0, compareMs: t2 - t1 });
 }
 
 self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
   try {
-    if (data.type === "load") await load(data.base, data.key, data.device);
+    if (data.type === "load") await load(data.base, data.model, data.device, data.chunk);
     else await search(data);
   } catch (err) {
     post({ type: "error", id: data.type === "search" ? data.id : undefined, message: (err as Error).message });

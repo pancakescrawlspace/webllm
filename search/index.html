@@ -6,19 +6,23 @@
     <script src="../coi-serviceworker.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Search Mommsen's History of Rome</title>
+    <title>Search Mommsen and the Church Fathers</title>
   </head>
   <body>
     <main>
       <header>
         <a class="back" href="../">← All demos</a>
-        <h1>Search Mommsen's History of Rome</h1>
-        <p class="sub">Ask a question in your own words: the passages of the book that answer it best are found by
-          meaning, not by matching words. An embedding model runs in this page and turns your question into a vector,
-          which is compared with the vectors of all 5,924 passages. Nothing you type leaves your computer.</p>
+        <h1>Search Mommsen and the Church Fathers</h1>
+        <p class="sub">Ask a question in your own words: the passages that answer it best are found by meaning, not by
+          matching words. An embedding model runs in this page and turns your question into a vector, which is compared
+          with the vectors of all passages of the collection. Nothing you type leaves your computer.</p>
         <p id="gpu-info" data-state="pending">Checking WebGPU…</p>
       </header>
 
+      <section class="controls">
+        <select id="corpus" aria-label="Collection"></select>
+      </section>
+      <p id="corpus-info" class="note"></p>
       <section class="controls">
         <select id="model" aria-label="Model"></select>
         <select id="device" aria-label="Backend" class="narrow">
@@ -37,7 +41,7 @@
       </div>
 
       <section class="controls">
-        <input id="query" type="search" placeholder="e.g. Why did the Gracchi fail?" aria-label="Question" />
+        <input id="query" type="search" aria-label="Question" />
         <button id="search">Search</button>
       </section>
       <div id="examples" aria-label="Example questions"></div>
@@ -45,13 +49,11 @@
       <section id="results" aria-live="polite"></section>
 
       <footer class="about">
-        <p><b>The text:</b> Theodor Mommsen, <i>The History of Rome</i>, translated by William Purdie Dickson (1862–1866),
-          in the public domain; from <a href="https://www.gutenberg.org/ebooks/10706">Project Gutenberg</a>, split into
-          5,924 passages: a paragraph each, long paragraphs cut in parts.</p>
+        <p id="corpus-credit"></p>
         <p><b>The models</b>, downloaded from Hugging Face and run in the browser with Transformers.js; each model's
-          vectors of the passages were computed in advance with the same model file. Scored on 22 test questions about
-          the book: how often a passage that answers the question came first, and how often it was in the top 10.
-          Search only: they do not write answers.</p>
+          vectors of the passages were computed in advance with the same model file, and stored in 8 bits. Scored on 22
+          test questions about each collection: how often a passage that answers the question came first, and how often
+          it was in the top 10. Search only: they do not write answers.</p>
         <ul id="model-credits"></ul>
       </footer>
     </main>

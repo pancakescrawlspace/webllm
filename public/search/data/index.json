@@ -1,0 +1,202 @@
+[
+ {
+  "key": "mommsen",
+  "label": "Mommsen, The History of Rome",
+  "about": "Theodor Mommsen's History of Rome in W. P. Dickson's English translation: 865,000 words in 5,924 passages",
+  "credit_html": "<b>The text:</b> Theodor Mommsen, <i>The History of Rome</i>, translated by William Purdie Dickson (1862–1866), in the public domain; from <a href=\"https://www.gutenberg.org/ebooks/10706\">Project Gutenberg</a>, split into 5,924 passages: a paragraph each, long paragraphs cut in parts.",
+  "examples": [
+   "How does Mommsen judge Cicero as a statesman?",
+   "By which pass, according to Mommsen, did Hannibal cross the Alps?",
+   "How many men did Hannibal lose at Cannae?",
+   "On what did Caesar base his reform of the calendar?",
+   "How did Marius change the way Roman soldiers were recruited?"
+  ],
+  "placeholder": "e.g. Why did the Gracchi fail?",
+  "count": 5924,
+  "chunk": 256,
+  "text_files": 24,
+  "models": [
+   {
+    "key": "embeddinggemma",
+    "label": "EmbeddingGemma 300M",
+    "about": "Google; 308M weights, 768 numbers per text; the best of demo 18's three",
+    "repo": "onnx-community/embeddinggemma-300m-ONNX",
+    "revision": "5090578d9565bb06545b4552f76e6bc2c93e4a66",
+    "onnx_files": [
+     "onnx/model_no_gather_q4.onnx",
+     "onnx/model_no_gather_q4.onnx_data"
+    ],
+    "download_bytes": 221213319,
+    "dims": 768,
+    "devices": [
+     "webgpu",
+     "wasm"
+    ],
+    "devices_note": "",
+    "licence": "Gemma Terms of Use",
+    "licence_url": "https://ai.google.dev/gemma/terms",
+    "card_url": "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX",
+    "scores": {
+     "hit1": 12,
+     "hit5": 16,
+     "hit10": 19,
+     "n": 22,
+     "mrr": 0.6373
+    }
+   },
+   {
+    "key": "nomic",
+    "label": "nomic-embed-text v1.5",
+    "about": "Nomic AI; 137M weights, 768 numbers per text; on WebAssembly only",
+    "repo": "nomic-ai/nomic-embed-text-v1.5",
+    "revision": "e9b6763023c676ca8431644204f50c2b100d9aab",
+    "onnx_files": [
+     "onnx/model_quantized.onnx"
+    ],
+    "download_bytes": 142584745,
+    "dims": 768,
+    "devices": [
+     "wasm"
+    ],
+    "devices_note": "Its 8-bit file also rounds the numbers passed between layers to integers; on WebGPU, tiny differences in the arithmetic then change some of that rounding, and its results differ (13 of the 22 test questions got another top 10), so it runs on the CPU here.",
+    "licence": "Apache 2.0",
+    "licence_url": "https://www.apache.org/licenses/LICENSE-2.0",
+    "card_url": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5",
+    "scores": {
+     "hit1": 9,
+     "hit5": 15,
+     "hit10": 16,
+     "n": 22,
+     "mrr": 0.508
+    }
+   },
+   {
+    "key": "arctic-xs",
+    "label": "Snowflake Arctic Embed XS",
+    "about": "Snowflake; 22M weights, 384 numbers per text; small and fast",
+    "repo": "Snowflake/snowflake-arctic-embed-xs",
+    "revision": "d8c86521100d3556476a063fc2342036d45c106f",
+    "onnx_files": [
+     "onnx/model.onnx"
+    ],
+    "download_bytes": 93399962,
+    "dims": 384,
+    "devices": [
+     "webgpu",
+     "wasm"
+    ],
+    "devices_note": "",
+    "licence": "Apache 2.0",
+    "licence_url": "https://www.apache.org/licenses/LICENSE-2.0",
+    "card_url": "https://huggingface.co/Snowflake/snowflake-arctic-embed-xs",
+    "scores": {
+     "hit1": 7,
+     "hit5": 12,
+     "hit10": 14,
+     "n": 22,
+     "mrr": 0.4263
+    }
+   }
+  ]
+ },
+ {
+  "key": "fathers",
+  "label": "Nicene and Post-Nicene Fathers",
+  "about": "The Nicene and Post-Nicene Fathers, series 1 and 2, in 28 volumes: Augustine, Chrysostom, Eusebius, Athanasius, Jerome, the Cappadocians and others, and the ecumenical councils; 11.7 million words in 59,646 passages, without the translators' footnotes",
+  "credit_html": "<b>The text:</b> <i>A Select Library of the Nicene and Post-Nicene Fathers of the Christian Church</i>, edited by Philip Schaff and Henry Wace (1886–1900), series 1 and 2, in the public domain; from the edition of the <a href=\"https://ccel.org/fathers\">Christian Classics Ethereal Library</a>, as plain text: the translations and the editors' introductions, without the footnotes. A paragraph a passage, short ones joined, long ones cut in parts. Volume 2-09 lacks Hilary of Poitiers.",
+  "examples": [
+   "What sign did Constantine see in the sky before his victory?",
+   "How was the philosopher Hypatia killed in Alexandria?",
+   "By what rule, according to Vincent of Lérins, can the true Catholic faith be told from heresy?",
+   "What did Augustine steal as a boy, and why?",
+   "How did Arius die?"
+  ],
+  "placeholder": "e.g. What did Augustine teach about grace?",
+  "count": 59646,
+  "chunk": 256,
+  "text_files": 233,
+  "models": [
+   {
+    "key": "embeddinggemma",
+    "label": "EmbeddingGemma 300M",
+    "about": "Google; 308M weights, 768 numbers per text; the best of demo 18's three",
+    "repo": "onnx-community/embeddinggemma-300m-ONNX",
+    "revision": "5090578d9565bb06545b4552f76e6bc2c93e4a66",
+    "onnx_files": [
+     "onnx/model_no_gather_q4.onnx",
+     "onnx/model_no_gather_q4.onnx_data"
+    ],
+    "download_bytes": 262686703,
+    "dims": 768,
+    "devices": [
+     "webgpu",
+     "wasm"
+    ],
+    "devices_note": "",
+    "licence": "Gemma Terms of Use",
+    "licence_url": "https://ai.google.dev/gemma/terms",
+    "card_url": "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX",
+    "scores": {
+     "hit1": 17,
+     "hit5": 22,
+     "hit10": 22,
+     "n": 22,
+     "mrr": 0.8515
+    }
+   },
+   {
+    "key": "nomic",
+    "label": "nomic-embed-text v1.5",
+    "about": "Nomic AI; 137M weights, 768 numbers per text; on WebAssembly only",
+    "repo": "nomic-ai/nomic-embed-text-v1.5",
+    "revision": "e9b6763023c676ca8431644204f50c2b100d9aab",
+    "onnx_files": [
+     "onnx/model_quantized.onnx"
+    ],
+    "download_bytes": 184058129,
+    "dims": 768,
+    "devices": [
+     "wasm"
+    ],
+    "devices_note": "Its 8-bit file also rounds the numbers passed between layers to integers; on WebGPU, tiny differences in the arithmetic then change some of that rounding, and its results differ (13 of the 22 test questions got another top 10), so it runs on the CPU here.",
+    "licence": "Apache 2.0",
+    "licence_url": "https://www.apache.org/licenses/LICENSE-2.0",
+    "card_url": "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5",
+    "scores": {
+     "hit1": 12,
+     "hit5": 18,
+     "hit10": 19,
+     "n": 22,
+     "mrr": 0.6528
+    }
+   },
+   {
+    "key": "arctic-xs",
+    "label": "Snowflake Arctic Embed XS",
+    "about": "Snowflake; 22M weights, 384 numbers per text; small and fast",
+    "repo": "Snowflake/snowflake-arctic-embed-xs",
+    "revision": "d8c86521100d3556476a063fc2342036d45c106f",
+    "onnx_files": [
+     "onnx/model.onnx"
+    ],
+    "download_bytes": 114244098,
+    "dims": 384,
+    "devices": [
+     "webgpu",
+     "wasm"
+    ],
+    "devices_note": "",
+    "licence": "Apache 2.0",
+    "licence_url": "https://www.apache.org/licenses/LICENSE-2.0",
+    "card_url": "https://huggingface.co/Snowflake/snowflake-arctic-embed-xs",
+    "scores": {
+     "hit1": 9,
+     "hit5": 15,
+     "hit10": 17,
+     "n": 22,
+     "mrr": 0.5326
+    }
+   }
+  ]
+ }
+]

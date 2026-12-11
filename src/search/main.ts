@@ -1,23 +1,16 @@
-import type { Device, FromWorker, Hit, ModelInfo, ToWorker } from "./protocol";
+import type { CorpusInfo, Device, FromWorker, Hit, ModelInfo, ToWorker } from "./protocol";
 import "../style.css";
 import "./search.css";
 
-// Questions from the test set the search was scored on; EmbeddingGemma ranks a passage that
-// answers each of these first.
-const EXAMPLES = [
-  "How does Mommsen judge Cicero as a statesman?",
-  "By which pass, according to Mommsen, did Hannibal cross the Alps?",
-  "How many men did Hannibal lose at Cannae?",
-  "On what did Caesar base his reform of the calendar?",
-  "How did Marius change the way Roman soldiers were recruited?",
-];
 const K = 10; // results shown
 const SHORT = 420; // characters of a passage shown before "Show the whole passage"
 const DATA = new URL("data/", location.href).href;
-const STORE = "mommsen-search"; // localStorage: the last model and backend chosen
+const STORE = "mommsen-search"; // localStorage: the last collection, model and backend chosen
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const gpuInfo = $("#gpu-info");
+const corpusSelect = $<HTMLSelectElement>("#corpus");
+const corpusInfo = $("#corpus-info");
 const modelSelect = $<HTMLSelectElement>("#model");
 const deviceSelect = $<HTMLSelectElement>("#device");
 const modelInfo = $("#model-info");
@@ -31,19 +24,21 @@ const searchBtn = $<HTMLButtonElement>("#search");
 const examplesEl = $("#examples");
 const results = $("#results");
 const stats = $("#stats");
+const credit = $("#corpus-credit");
 const credits = $("#model-credits");
 
-let models: ModelInfo[] = [];
+let corpora: CorpusInfo[] = [];
 let gpuOK = false; // WebGPU in this browser
 let preferred: Device = "webgpu"; // the backend last chosen, used whenever the model allows it
-let loadedKey = ""; // "model|device" of the loaded model
+let loadedKey = ""; // "collection|model|device" of what is loaded
 let loading = false;
 let nextId = 1;
 let current = 0; // the search whose results are wanted
 
-const selected = () => models.find((m) => m.key === modelSelect.value)!;
+const corpus = () => corpora.find((c) => c.key === corpusSelect.value)!;
+const selected = (): ModelInfo | undefined => corpus()?.models.find((m) => m.key === modelSelect.value);
 const selectedDevice = () => deviceSelect.value as Device;
-const selectionKey = () => `${modelSelect.value}|${selectedDevice()}`;
+const selectionKey = () => `${corpusSelect.value}|${modelSelect.value}|${selectedDevice()}`;
 const backendName = (d: Device) => (d === "webgpu" ? "WebGPU" : "WebAssembly (CPU)");
 const mb = (n: number) => `${(n / 1e6).toFixed(0)} MB`;
 
@@ -72,8 +67,9 @@ let worker = makeWorker();
 let cancelLoad: (() => void) | null = null;
 
 async function loadModel() {
-  if (loading || loadedKey === selectionKey()) return;
   const m = selected();
+  if (loading || !m || loadedKey === selectionKey()) return;
+  const c = corpus();
   const device = selectedDevice();
   const key = selectionKey();
   loading = true;
@@ -99,13 +95,13 @@ async function loadModel() {
           progressText.textContent = msg.text;
         } else if (msg.type === "ready") {
           loadedKey = key;
-          stats.textContent = `${m.label} on ${backendName(device)}: ready in ${(msg.ms / 1000).toFixed(1)} s, ${msg.passages.toLocaleString("en")} passages.`;
+          stats.textContent = `${c.label}, ${m.label} on ${backendName(device)}: ready in ${(msg.ms / 1000).toFixed(1)} s, ${msg.passages.toLocaleString("en")} passages.`;
           resolve();
         } else if (msg.type === "error") {
           reject(new Error(msg.message));
         }
       };
-      send({ type: "load", base: DATA, key: m.key, device });
+      send({ type: "load", base: `${DATA}${c.key}/`, model: m.key, device, chunk: c.chunk });
     });
     progress.hidden = true;
     if (queryInput.value.trim()) runSearch();
@@ -143,9 +139,10 @@ function runSearch() {
 
 function showResults(id: number, hits: Hit[], embedMs: number, compareMs: number) {
   if (id !== current) return;
-  const [key, device] = loadedKey.split("|");
-  const m = models.find((x) => x.key === key)!;
-  stats.textContent = `The ${K} closest passages by ${m.label} on ${backendName(device as Device)}: the question embedded in ${embedMs.toFixed(0)} ms, compared with every passage in ${compareMs.toFixed(0)} ms.`;
+  const [ck, mk, device] = loadedKey.split("|");
+  const c = corpora.find((x) => x.key === ck)!;
+  const m = c.models.find((x) => x.key === mk)!;
+  stats.textContent = `The ${K} closest passages of ${c.label} by ${m.label} on ${backendName(device as Device)}: the question embedded in ${embedMs.toFixed(0)} ms, compared with every passage in ${compareMs.toFixed(0)} ms.`;
   results.replaceChildren(...hits.map(renderHit));
 }
 
@@ -197,11 +194,11 @@ function refreshControls() {
   loadBtn.textContent = m ? `Load ${m.label} (${mb(m.download_bytes)}, once)` : "Load";
   searchBtn.textContent = ready ? "Search" : "Load and search";
   searchBtn.disabled = loading || !m;
-  modelSelect.disabled = deviceSelect.disabled = loading;
+  corpusSelect.disabled = modelSelect.disabled = deviceSelect.disabled = loading;
   if (m) {
     const s = m.scores;
     modelInfo.replaceChildren(
-      `${m.about}. On the 22 test questions a passage that answers came first for ${s.hit1} and was in the top 10 for ${s.hit10} (MRR ${s.mrr.toFixed(2)}). ${m.devices_note}`,
+      `${m.about}. On the ${s.n} test questions about this collection a passage that answers came first for ${s.hit1} and was in the top 10 for ${s.hit10} (MRR ${s.mrr.toFixed(2)}). ${m.devices_note}`,
     );
   }
 }
@@ -209,15 +206,57 @@ function refreshControls() {
 /** The backends the selected model may run on here; the preferred one if it is among them. */
 function applyDevice() {
   const m = selected();
-  const webgpu = gpuOK && m.devices.includes("webgpu");
+  const webgpu = gpuOK && !!m?.devices.includes("webgpu");
   deviceSelect.querySelector<HTMLOptionElement>('option[value="webgpu"]')!.disabled = !webgpu;
   deviceSelect.value = preferred === "webgpu" && webgpu ? "webgpu" : "wasm";
 }
 
+/** The selected collection's models, examples, description and credits. */
+function showCorpus(model?: string) {
+  const c = corpus();
+  const prev = model ?? modelSelect.value;
+  modelSelect.replaceChildren(...c.models.map((m) => new Option(`${m.label} · ${mb(m.download_bytes)}`, m.key)));
+  if (c.models.some((m) => m.key === prev)) modelSelect.value = prev;
+  corpusInfo.textContent = `${c.about}.`;
+  queryInput.placeholder = c.placeholder;
+  credit.innerHTML = c.credit_html; // our own text, written with the data
+  examplesEl.replaceChildren(
+    ...c.examples.map((q) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "secondary example";
+      b.textContent = q;
+      b.onclick = () => {
+        queryInput.value = q;
+        runSearch();
+      };
+      return b;
+    }),
+  );
+  credits.replaceChildren(
+    ...c.models.map((m) => {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = m.card_url;
+      a.textContent = m.label;
+      const lic = document.createElement("a");
+      lic.href = m.licence_url;
+      lic.textContent = m.licence;
+      const s = m.scores;
+      li.append(a, ` (${m.about}): ${s.hit1} first, ${s.hit10} in the top 10 of ${s.n}; `, lic, ".");
+      return li;
+    }),
+  );
+}
+
 function onSelectionChange(e: Event) {
+  if (e.target === corpusSelect) {
+    showCorpus();
+    results.replaceChildren();
+  }
   if (e.target === deviceSelect) preferred = selectedDevice();
   applyDevice();
-  localStorage.setItem(STORE, JSON.stringify({ model: modelSelect.value, device: preferred }));
+  localStorage.setItem(STORE, JSON.stringify({ corpus: corpusSelect.value, model: modelSelect.value, device: preferred }));
   refreshControls();
 }
 
@@ -245,56 +284,27 @@ async function detectWebGPU(): Promise<boolean> {
   return true;
 }
 
-function renderCredits() {
-  credits.replaceChildren(
-    ...models.map((m) => {
-      const li = document.createElement("li");
-      const a = document.createElement("a");
-      a.href = m.card_url;
-      a.textContent = m.label;
-      const lic = document.createElement("a");
-      lic.href = m.licence_url;
-      lic.textContent = m.licence;
-      const s = m.scores;
-      li.append(a, ` (${m.about}): ${s.hit1} first, ${s.hit10} in the top 10 of ${s.n}; `, lic, ".");
-      return li;
-    }),
-  );
-}
-
 async function init() {
-  const [list, gpu] = await Promise.all([fetch(`${DATA}models.json`).then((r) => r.json() as Promise<ModelInfo[]>), detectWebGPU()]);
-  models = list;
+  const [index, gpu] = await Promise.all([fetch(`${DATA}index.json`).then((r) => r.json() as Promise<CorpusInfo[]>), detectWebGPU()]);
+  corpora = index;
   gpuOK = gpu;
-  modelSelect.replaceChildren(...models.map((m) => new Option(`${m.label} · ${mb(m.download_bytes)}`, m.key)));
-  const saved = JSON.parse(localStorage.getItem(STORE) ?? "{}") as { model?: string; device?: Device };
-  if (saved.model && models.some((m) => m.key === saved.model)) modelSelect.value = saved.model;
+  corpusSelect.replaceChildren(...corpora.map((c) => new Option(`${c.label} · ${c.count.toLocaleString("en")} passages`, c.key)));
+  const saved = JSON.parse(localStorage.getItem(STORE) ?? "{}") as { corpus?: string; model?: string; device?: Device };
+  if (saved.corpus && corpora.some((c) => c.key === saved.corpus)) corpusSelect.value = saved.corpus;
   if (saved.device === "wasm" || saved.device === "webgpu") preferred = saved.device;
+  showCorpus(saved.model);
   applyDevice();
-  renderCredits();
   refreshControls();
-  if (await cached(selected())) void loadModel();
+  const m = selected();
+  if (m && (await cached(m))) void loadModel();
 }
 
 loadBtn.onclick = () => void loadModel();
 searchBtn.onclick = runSearch;
-modelSelect.onchange = deviceSelect.onchange = onSelectionChange;
+corpusSelect.onchange = modelSelect.onchange = deviceSelect.onchange = onSelectionChange;
 queryInput.onkeydown = (e) => {
   if (e.key === "Enter") runSearch();
 };
-examplesEl.replaceChildren(
-  ...EXAMPLES.map((q) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "secondary example";
-    b.textContent = q;
-    b.onclick = () => {
-      queryInput.value = q;
-      runSearch();
-    };
-    return b;
-  }),
-);
 init().catch((err) => {
   stats.textContent = `Could not start: ${(err as Error).message}`;
 });

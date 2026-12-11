@@ -1,0 +1,29 @@
+{
+ "corpus": "fathers",
+ "key": "arctic-xs",
+ "label": "Snowflake Arctic Embed XS",
+ "model": {
+  "repo": "Snowflake/snowflake-arctic-embed-xs",
+  "revision": "d8c86521100d3556476a063fc2342036d45c106f",
+  "file": "model",
+  "dtype": "fp32"
+ },
+ "pooling": "cls",
+ "query_prefix": "Represent this sentence for searching relevant passages: ",
+ "doc_template": "{label}\n{text}",
+ "max_tokens": null,
+ "runtime": "onnxruntime-web 1.31.0-dev.20260914-8d85527a0, WebAssembly",
+ "count": 59646,
+ "dims": 384,
+ "docs_sha256": "b1260f47b44c69a25a2eed31b45f081d5f33865cd6eb9dab5fa2ae8c4393cb18",
+ "spec": {
+  "repo": "Snowflake/snowflake-arctic-embed-xs",
+  "revision": "d8c86521100d3556476a063fc2342036d45c106f",
+  "file": "model",
+  "dtype": "fp32",
+  "pooling": "cls",
+  "query_prefix": "Represent this sentence for searching relevant passages: ",
+  "doc_template": "{label}\n{text}"
+ },
+ "vectors": "vectors.i8: count x dims int8 codes; scales.f32: count float32; a passage's vector (length 1) is codes x scale; in the order of ../text/"
+}
