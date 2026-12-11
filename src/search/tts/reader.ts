@@ -71,6 +71,20 @@ function spokenNumbers(text: string): string {
   });
 }
 
+// ---- what is not read as written ----------------------------------------------------------------
+
+// A Bible reference in brackets, as citations in the texts give them: "(St. Matt. xviii. 2)", "(2 Cor. vi. 16;
+// vii. 1)", "(John 3:16)". Spoken, they are noise ("Matt. xviii. two"); the passage on screen still has them.
+const BOOK = String.raw`(?:St\. )?(?:[1-3] )?[A-Z][a-z]{1,11}\.?`;
+const PLACE = String.raw`(?:[ivxlc]+\. \d+|\d+:\d+)(?:[,–-] ?\d+)*`;
+const REFERENCE = new RegExp(String.raw` ?\((?:(?:see|cf\.|comp\.) )?${BOOK} ${PLACE}(?:[;,] (?:${BOOK} )?${PLACE})*\.?\)`, "g");
+
+/** The text as it should be spoken: no bracketed references; "30–100" as "30 to 100"; then numbers as words. */
+function spoken(text: string): string {
+  const s = text.replace(REFERENCE, "").replace(/(\d)\s?[–-]\s?(?=\d)/g, "$1 to ");
+  return spokenNumbers(s);
+}
+
 // ---- sentences --------------------------------------------------------------------------------
 
 // A full stop after these is not a sentence end: "B. C.", "cf.", "Mr.", "ch. 12"
@@ -93,7 +107,7 @@ const nearest = (xs: number[], at: number) => xs.reduce((b, i) => (b < 0 || Math
 export function sentences(text: string, charsPerSecond = 15): string[] {
   const maxChars = Math.max(80, Math.min(260, Math.round(charsPerSecond * MAX_SECONDS)));
   const firstChars = Math.max(60, Math.round(charsPerSecond * FIRST_SECONDS));
-  const words = spokenNumbers(text.replace(/\s+/g, " ").trim()).split(" ");
+  const words = spoken(text.replace(/\s+/g, " ").trim()).split(" ");
   const out: string[] = [];
   let cur = "";
   for (let i = 0; i < words.length; i++) {
