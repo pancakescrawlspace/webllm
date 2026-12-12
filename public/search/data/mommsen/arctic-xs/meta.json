@@ -11,6 +11,7 @@
  "pooling": "cls",
  "query_prefix": "Represent this sentence for searching relevant passages: ",
  "doc_template": "{label}\n{text}",
+ "max_tokens": null,
  "runtime": "onnxruntime-web 1.31.0-dev.20260914-8d85527a0, WebAssembly",
  "count": 5924,
  "dims": 384,

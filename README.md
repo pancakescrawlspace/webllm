@@ -184,11 +184,16 @@ browser.
 ## Demo 5: Searching Mommsen and the Church Fathers (`/search/`)
 
 Ask a question in your own words and get the passages that answer it best, found by meaning rather than by
-matching words, in one of two collections:
+matching words, in one of three collections:
 
 - **Mommsen**: Theodor Mommsen's *History of Rome* in W. P. Dickson's English translation, 865,000 words
   in 5,924 passages, from [Project Gutenberg](https://www.gutenberg.org/ebooks/10706).
-- **The Church Fathers**: *A Select Library of the Nicene and Post-Nicene Fathers*, edited by Philip
+- **The Ante-Nicene Fathers**: *The Ante-Nicene Fathers*, edited by Alexander Roberts and James
+  Donaldson, revised by A. Cleveland Coxe (1885-1887), with Allan Menzies' additional volume (1896): the
+  Christian writers before the Council of Nicaea, from Clement of Rome and Ignatius to Lactantius, with
+  apocrypha and early liturgies, 9 volumes, 4.3 million words in 21,530 passages, from the same library's
+  edition, likewise without the footnotes. A collection of its own, not merged with the next.
+- **The Nicene and Post-Nicene Fathers**: *A Select Library of the Nicene and Post-Nicene Fathers*, edited by Philip
   Schaff and Henry Wace (1886-1900), series 1 and 2, 28 volumes, 11.7 million words in 59,646 passages,
   from the edition of the [Christian Classics Ethereal Library](https://ccel.org/fathers): the
   translations and the editors' introductions as plain text, without the footnotes.
@@ -200,11 +205,11 @@ never leaves the page. Search only: it does not write answers.
 **Three models, two backends.** Each model on WebGPU or on the CPU (WebAssembly, 4 threads); the page
 remembers the collection, model and backend, and loads a model by itself when it is in the browser's cache.
 
-| Model | File | Download: Mommsen; Fathers | Backends | Test questions, answer first / in top 10: Mommsen; Fathers |
+| Model | File | Download: Mommsen; Ante-Nicene; Nicene | Backends | Test questions, answer first / in top 10: Mommsen; Ante-Nicene; Nicene |
 |---|---|---|---|---|
-| [EmbeddingGemma 300M](https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX) (Gemma Terms of Use) | 4-bit, without block-quantized gather | 221; 263 MB | WebGPU, WASM | 12 / 19; 17 / 22 of 22 |
-| [nomic-embed-text v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5) (Apache 2.0) | 8-bit | 143; 184 MB | WASM only | 9 / 16; 12 / 19 |
-| [Snowflake Arctic Embed XS](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs) (Apache 2.0) | 32-bit | 93; 114 MB | WebGPU, WASM | 7 / 14; 9 / 17 |
+| [EmbeddingGemma 300M](https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX) (Gemma Terms of Use) | 4-bit, without block-quantized gather | 221; 233; 263 MB | WebGPU, WASM | 12 / 19; 16 / 22; 17 / 22 of 22 |
+| [nomic-embed-text v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5) (Apache 2.0) | 8-bit | 143; 155; 184 MB | WASM only | 9 / 16; 10 / 14; 12 / 19 |
+| [Snowflake Arctic Embed XS](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs) (Apache 2.0) | 32-bit | 93; 99; 114 MB | WebGPU, WASM | 7 / 14; 7 / 11; 9 / 17 |
 
 Downloads include the model and the collection's passage vectors from this site; the passages' text comes
 from the site as a result needs it. EmbeddingGemma's plain 4-bit file does not load on WebAssembly
@@ -219,21 +224,22 @@ questions got another top 10); its 4-bit file agrees across backends but ranks w
 and the same ONNX Runtime version on WebAssembly, so that they and the page's question vectors come from
 the same arithmetic: the native runtime's vectors differ slightly (cosine about 0.997), enough to reorder
 close passages. WebGPU agrees with WebAssembly for the files with float activations. Checked in Chrome:
-for both collections and every model on every backend offered, all 22 test questions give the same 10
+for all three collections and every model on every backend offered, all 22 test questions give the same 10
 passages with the same scores as the preparation. The vectors are stored in 8 bits, a scale per passage
 (on Mommsen the same ranks as full precision for EmbeddingGemma, at most one question's difference for the
 others). They are served by the site itself: `public/search/data/` holds `index.json` (the collections
 and models the page offers, with their scores) and per collection `text/` (the passages in files of 256)
 and per model `meta.json` (repository, revision, file, pooling, the prefix before a question),
 `vectors.i8` and `scales.f32`. They are made by a separate preparation project, which also scores each
-model on 22 test questions per collection with known answers; don't edit them here. For the Fathers the
-answer lists were completed by pooling: every passage in the three models' top 10s was judged by one rule.
+model on 22 test questions per collection with known answers; don't edit them here. For both Fathers'
+collections the answer lists were completed by pooling: every passage in the three models' top 10s was
+judged by one rule.
 
 **Measured (M3 Max, Chrome):** a question embedded by EmbeddingGemma in 66-101 ms on WebGPU and 0.24-0.26 s
 on WebAssembly (once 1.5 s with the window behind another app: such a window may run on the efficiency
 cores, see Demo 4); by nomic in 33-37 ms; by Arctic in 10 ms on WebGPU and 5 ms on WebAssembly, where the
-small model gains nothing from the graphics chip. Comparing with all passages: 6-53 ms for Mommsen, 50-96
-ms for the Fathers. The first load of EmbeddingGemma (241 MB then) took 11.3 s; from the cache 0.2-4 s.
+small model gains nothing from the graphics chip. Comparing with all passages: 6-53 ms for Mommsen, 17-36
+ms for the Ante-Nicene Fathers, 50-96 ms for the Nicene. The first load of EmbeddingGemma (241 MB then) took 11.3 s; from the cache 0.2-4 s.
 
 **Reading passages aloud.** Each result has a "Read aloud" button, where the browser has WebGPU with 16-bit
 floats (`shader-f16`). The speech is made in the page by [OmniVoice](https://huggingface.co/k2-fsa/OmniVoice)
@@ -281,17 +287,18 @@ connections, so that an interrupted download continues where it stopped.
 | `public/search/data/` | The collections' passages and each model's vectors (made elsewhere; see above) |
 | `public/search/voices/` | The site's voices for reading aloud, the narrators, and their list `index.json` (made elsewhere) |
 
-Both texts are in the public domain. Project Gutenberg's licence asks that a republished text carry no
+All three texts are in the public domain. Project Gutenberg's licence asks that a republished text carry no
 reference to Project Gutenberg, and allows crediting it as the source: Mommsen's passages contain none,
-and the page credits it. The Fathers are published as the edition's own text, without CCEL's markup or
-additions, and the page credits CCEL's edition.
+and the page credits it. Both editions of the Fathers are published as their own text, without CCEL's
+markup or additions, and the page credits CCEL's editions.
 
 ## Publishing on GitHub Pages
 
 The site is static: `npm run build` writes it to `dist/`, and every page downloads its model
 from Hugging Face in the visitor's browser (allowed from any site), so no server is needed. (The
-search page also loads its passage vectors from the site itself, 2-5 MB per model for Mommsen and
-23-46 MB for the Fathers, and the passages' text as results need it; 200 MB in all.)
+search page also loads its passage vectors from the site itself, 2-5 MB per model for Mommsen, 8-17
+MB for the Ante-Nicene Fathers and 23-46 MB for the Nicene, and the passages' text as results need it;
+277 MB in all.)
 `.github/workflows/deploy.yml` builds and publishes it on every push to `main`; switch it on once
 under the repository's Settings → Pages → Source: GitHub Actions. The site then appears at
 `https://<account>.github.io/<repository>/`; `base: "./"` in `vite.config.ts` makes it work

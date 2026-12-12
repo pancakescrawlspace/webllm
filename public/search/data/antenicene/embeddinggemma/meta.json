@@ -1,0 +1,29 @@
+{
+ "corpus": "antenicene",
+ "key": "embeddinggemma",
+ "label": "EmbeddingGemma 300M",
+ "model": {
+  "repo": "onnx-community/embeddinggemma-300m-ONNX",
+  "revision": "5090578d9565bb06545b4552f76e6bc2c93e4a66",
+  "file": "model_no_gather",
+  "dtype": "q4"
+ },
+ "pooling": "sentence_embedding",
+ "query_prefix": "task: search result | query: ",
+ "doc_template": "title: {label} | text: {text}",
+ "max_tokens": 1024,
+ "runtime": "onnxruntime-web 1.31.0-dev.20260914-8d85527a0, WebAssembly",
+ "count": 21530,
+ "dims": 768,
+ "docs_sha256": "d6477712a3397d256ebc5de098e3b1388d19ff96659018e4c8c75632cc3deb30",
+ "spec": {
+  "repo": "onnx-community/embeddinggemma-300m-ONNX",
+  "revision": "5090578d9565bb06545b4552f76e6bc2c93e4a66",
+  "file": "model_no_gather",
+  "dtype": "q4",
+  "pooling": "sentence_embedding",
+  "query_prefix": "task: search result | query: ",
+  "doc_template": "title: {label} | text: {text}"
+ },
+ "vectors": "vectors.i8: count x dims int8 codes; scales.f32: count float32; a passage's vector (length 1) is codes x scale; in the order of ../text/"
+}
