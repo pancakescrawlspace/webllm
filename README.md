@@ -253,7 +253,10 @@ connections, so that an interrupted download continues where it stopped.
   voice (151 Hz) and female (214 Hz).
 - **A passage** is cut into pieces: sentences, long ones at a comma or semicolon (at most about 14 seconds of
   speech each, by the voice's own pace), the first one short so that the sound starts sooner, and numbers
-  written out as words (the model misread digits). Each piece is made while the ones before it play; Stop
+  written out as words (the model misread digits). Bible references in brackets are left out, ranges read
+  with "to", square brackets dropped (after an opening one the model dropped or garbled words) and "a.d."
+  written "A.D." (in lower case it was read as "a"). Greek words are read in Greek. Each piece is made while
+  the ones before it play; Stop
   ends the sound and the piece being made, after its current step.
 - **Local voices** (the dev server only): a voice made from a real person's recording is as good as the
   recording for cloning that voice, so it must not be published. `SEARCH_VOICES` in `.env.local` (not in

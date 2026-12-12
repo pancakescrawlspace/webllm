@@ -81,7 +81,11 @@ const REFERENCE = new RegExp(String.raw` ?\((?:(?:see|cf\.|comp\.) )?${BOOK} ${P
 
 /** The text as it should be spoken: no bracketed references; "30–100" as "30 to 100"; then numbers as words. */
 function spoken(text: string): string {
-  const s = text.replace(REFERENCE, "").replace(/(\d)\s?[–-]\s?(?=\d)/g, "$1 to ");
+  // square brackets (the translators' added words, the editor's dates) are not said; left in, an
+  // opening one made the model drop or garble the words after it ("[a.d. 260.")
+  // "a.d." and "b.c." in capitals: in lower case, after a full stop, it was read as the article "a"
+  const s = text.replace(REFERENCE, "").replace(/[[\]]/g, "").replace(/\b([ab])\.([dc])\./g, (_m, a: string, b: string) => `${a.toUpperCase()}.${b.toUpperCase()}.`)
+    .replace(/(\d)\s?[–-]\s?(?=\d)/g, "$1 to ");
   return spokenNumbers(s);
 }
 
